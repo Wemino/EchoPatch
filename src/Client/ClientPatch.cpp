@@ -677,6 +677,52 @@ static void ApplyWeaponFixesClientPatch()
     g_State.kAP_ACT_Fire_Id = MemoryHelper::ReadMemory<int>(addr_kAP_ACT_Fire_Id + 0x7);
 }
 
+static void ApplyPlayerAnimationFixesClientPatch()
+{
+    if (!PlayerAnimationFixes || g_State.CurrentFEARGame == FEARMP) return;
+
+    DWORD addr_AnimationContextUpdate = ScanModuleSignature(g_State.GameClient, "55 8B EC 83 E4 F8 81 EC ?? ?? 00 00 53 55 56 57 8B F1 E8 ?? ?? ?? ?? 8D 8C 24 ?? ?? 00 00 E8 ?? ?? ?? ?? 8A 46 2C 84 C0", "AnimationContextUpdate");
+    DWORD addr_UpdateOnGround = ScanModuleSignature(g_State.GameClient, "83 EC 3C 53 55 56 57 8B F1", "UpdateOnGround");
+    DWORD addr_UpdateNormalMotion = ScanModuleSignature(g_State.GameClient, "83 EC 0C 56 8B F1 8B 0D ?? ?? ?? ?? 8D 54 24 04 52 8B 56 10 C7 44 24 08 00 00 00 00", "UpdateNormalMotion");
+    DWORD addr_JumpAnimProp = ScanModuleSignature(g_State.GameClient, "6A ?? 6A ?? E8 ?? ?? ?? ?? 8B C8 E8 ?? ?? ?? ?? 84 C0 6A 01 75 04 6A ?? EB 02 6A ?? 6A ?? E8 ?? ?? ?? ?? 8B C8 E8", "JumpAnimProp");
+
+    if (addr_AnimationContextUpdate == 0 || addr_UpdateOnGround == 0 || addr_UpdateNormalMotion == 0 || addr_JumpAnimProp == 0)
+        return;
+
+    // UpdateNormalMotion calls UpdateOnGround after UpdateContainerMotion, and after a check in Perseus Mandate
+    DWORD addr_CallUpdateOnGround = 0;
+    for (DWORD addr = addr_UpdateNormalMotion; addr < addr_UpdateNormalMotion + 0x100 && addr_CallUpdateOnGround == 0; addr++)
+    {
+        if (MemoryHelper::ReadMemory<BYTE>(addr) == 0xE8 && MemoryHelper::ResolveRelativeAddress(addr, 0x1) == addr_UpdateOnGround)
+            addr_CallUpdateOnGround = addr;
+    }
+
+    if (addr_CallUpdateOnGround == 0)
+    {
+        if (ShowErrors)
+            MessageBoxA(NULL, "Error: Unable to find signature for patch: UpdateNormalMotionOnGround", "EchoPatch", MB_ICONERROR);
+        return;
+    }
+
+    NormalMotionUpdateOnGround = reinterpret_cast<decltype(NormalMotionUpdateOnGround)>(addr_UpdateOnGround);
+    PlayerBodyInstance = reinterpret_cast<decltype(PlayerBodyInstance)>(MemoryHelper::ResolveRelativeAddress(addr_JumpAnimProp, 0x5));
+    PlayerBodySetAnimProp = reinterpret_cast<decltype(PlayerBodySetAnimProp)>(MemoryHelper::ResolveRelativeAddress(addr_JumpAnimProp, 0x26));
+    animPropGroupMovement = MemoryHelper::ReadMemory<BYTE>(addr_JumpAnimProp + 0x3);
+    animPropFall = MemoryHelper::ReadMemory<BYTE>(addr_JumpAnimProp + 0x17);
+
+    HookHelper::ApplyHook((void*)addr_AnimationContextUpdate, &AnimationContextUpdate_Hook, (LPVOID*)&AnimationContextUpdate);
+    MemoryHelper::MakeCALL(addr_CallUpdateOnGround, reinterpret_cast<uintptr_t>(&NormalMotionUpdateOnGround_Hook));
+
+    // The expansions only start a slide kick looking at most 46 degrees down. Looking further down, the weapon melee
+    // plays, and the kick cuts in once crouching eases the view to its 45 degree limit, so the limit is skipped
+    if (g_State.IsExpansion())
+    {
+        DWORD addr_SlideKickLookDown = ScanModuleSignature(g_State.GameClient, "D9 44 24 ?? D8 1D ?? ?? ?? ?? DF E0 F6 C4 41 75 02 32 DB 6A 0E", "SlideKickLookDown");
+        if (addr_SlideKickLookDown != 0)
+            MemoryHelper::WriteMemory<uint8_t>(addr_SlideKickLookDown + 0xF, 0xEB);
+    }
+}
+
 static void ApplyConsoleClientPatch()
 {
 	if (!ConsoleEnabled) return;
@@ -887,6 +933,7 @@ void ApplyClientPatch()
 	ApplyAutoResolutionClientPatch();
 	ApplyKeyboardInputLanguageClientCheck();
 	ApplyWeaponFixesClientPatch();
+	ApplyPlayerAnimationFixesClientPatch();
 	ApplyConsoleClientPatch();
 	ApplyConsoleDebugToolsClientPatch();
 	ApplyClientFXHook();

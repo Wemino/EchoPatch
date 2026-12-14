@@ -276,6 +276,7 @@ bool FastVRAMDetection = false;
 bool DisableXPWidescreenFiltering = false;
 bool FixKeyboardInputLanguage = false;
 bool WeaponFixes = false;
+bool PlayerAnimationFixes = false;
 bool FixSoundWrapperLoading = false;
 bool FixHWMixing = false;
 bool FixScriptedAnimationCrash = false;

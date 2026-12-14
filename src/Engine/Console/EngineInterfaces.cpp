@@ -92,6 +92,9 @@ namespace EngineInterface
     // Model
     constexpr DWORD Model_GetNode = 0x2C;
     constexpr DWORD Model_GetNodeName = 0x30;
+    constexpr DWORD Model_GetPlaybackState = 0x78;
+    constexpr DWORD Model_GetLooping = 0xA4;
+    constexpr DWORD Model_SetLooping = 0xA8;
 
     // Physics
     constexpr DWORD Physics_IsWorldObject = 0x04;

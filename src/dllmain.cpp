@@ -59,6 +59,7 @@
 #include "Client/Fixes/HighFPSFixes.cpp"
 #include "Client/Fixes/FixKeyboardInputLanguage.cpp"
 #include "Client/Fixes/WeaponFixes.cpp"
+#include "Client/Fixes/PlayerAnimationFixes.cpp"
 #include "Client/Fixes/FixWaterReflections.cpp"
 #include "Client/Fixes/FixYear2038.cpp"
 #include "Client/Graphics/HighResolutionReflections.cpp"
