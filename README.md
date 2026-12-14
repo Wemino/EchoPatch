@@ -115,6 +115,14 @@ Addresses several weapon-related issues:
 
 > **Note**: These issues were partially fixed in the Extraction Point and Perseus Mandate expansions.
 
+## Player Animation Fixes
+Addresses player body animation bugs:
+- Run animations freezing on their last frame, or stopping and restarting, after a kick.
+- Running or walking off a ledge playing the run animation in the air instead of the fall animation.
+- A weapon melee playing before the slide kick when looking down (Extraction Point and Perseus Mandate).
+
+> **Note**: Runs that briefly restart while running steadily, with no kick, are fixed by `HighFPSFixes`.
+
 ## Controller Support
 
 Supports Xbox, PlayStation, and Nintendo Switch controllers via SDL3.
