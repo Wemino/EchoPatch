@@ -54,7 +54,9 @@ static void ReadConfig()
     ExtraBulletHoles = IniHelper::ReadInteger("Graphics", "ExtraBulletHoles", 0);
 
     // Display
-    CustomFOV = IniHelper::ReadFloat("Display", "CustomFOV", 0.0f);
+    CustomFOV = std::min(IniHelper::ReadFloat("Display", "CustomFOV", 0.0f), MAX_CUSTOM_FOV);
+    UnifyWeaponCameraPosition = IniHelper::ReadInteger("Display", "UnifyWeaponCameraPosition", 1) == 1;
+    FixCameraPitchSnap = IniHelper::ReadInteger("Display", "FixCameraPitchSnap", 1) == 1;
     HUDScaling = IniHelper::ReadInteger("Display", "HUDScaling", 1) == 1;
     HUDCustomScalingFactor = IniHelper::ReadFloat("Display", "HUDCustomScalingFactor", 1.0f);
     SmallTextCustomScalingFactor = IniHelper::ReadFloat("Display", "SmallTextCustomScalingFactor", 1.4f);
@@ -342,6 +344,7 @@ static void Init()
 
     // Display
     ApplyAutoResolution();
+    ApplyCustomFOVEnginePatch();
 
     // Graphics
     ApplySSAAScale();

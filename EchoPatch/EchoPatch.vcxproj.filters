@@ -89,7 +89,16 @@
     <ClInclude Include="..\src\Client\Display\AutoResolution.cpp">
       <Filter>Client\Display</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Client\Display\CustomFOV.cpp">
+      <Filter>Client\Display</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Client\Display\HUDScaling.cpp">
+      <Filter>Client\Display</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Display\WeaponCamera.cpp">
+      <Filter>Client\Display</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Display\WeaponCameraMath.hpp">
       <Filter>Client\Display</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Extra\DisableHipFireAccuracyPenalty.cpp">
@@ -98,10 +107,16 @@
     <ClInclude Include="..\src\Client\Extra\EnableCustomMaxWeaponCapacity.cpp">
       <Filter>Client\Extra</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp">
+      <Filter>Client\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\FixKeyboardInputLanguage.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\FixWaterReflections.cpp">
+      <Filter>Client\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Fixes\FixWeaponSwitchFlash.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\FixYear2038.cpp">
@@ -336,6 +351,9 @@
       <Filter>Shaders</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Shaders\refract_thick_fxo.hpp">
+      <Filter>Shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Shaders\rigidshadowvolume_fxo.hpp">
       <Filter>Shaders</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Shaders\screeneffect_bleach_fxo.hpp">

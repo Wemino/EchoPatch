@@ -1300,6 +1300,7 @@ namespace HashHelper
 		static constexpr uint32_t FovY = FNV1a("FovY");
 		static constexpr uint32_t FovYWidescreen = FNV1a("FovYWidescreen");
 		static constexpr uint32_t CameraAttachedOffsetZ = FNV1a("CameraAttachedOffsetZ");
+		static constexpr uint32_t NearZ = FNV1a("NearZ");
 	};
 
 	struct WeaponHashes
