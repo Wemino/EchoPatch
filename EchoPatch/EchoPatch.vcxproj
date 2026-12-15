@@ -142,11 +142,16 @@
     <ClInclude Include="..\src\Client\Controller\ButtonGlyphs.cpp" />
     <ClInclude Include="..\src\Client\Controller\SDLGamepadSupport.cpp" />
     <ClInclude Include="..\src\Client\Display\AutoResolution.cpp" />
+    <ClInclude Include="..\src\Client\Display\CustomFOV.cpp" />
     <ClInclude Include="..\src\Client\Display\HUDScaling.cpp" />
+    <ClInclude Include="..\src\Client\Display\WeaponCamera.cpp" />
+    <ClInclude Include="..\src\Client\Display\WeaponCameraMath.hpp" />
     <ClInclude Include="..\src\Client\Extra\DisableHipFireAccuracyPenalty.cpp" />
     <ClInclude Include="..\src\Client\Extra\EnableCustomMaxWeaponCapacity.cpp" />
+    <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixKeyboardInputLanguage.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixWaterReflections.cpp" />
+    <ClInclude Include="..\src\Client\Fixes\FixWeaponSwitchFlash.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixYear2038.cpp" />
     <ClInclude Include="..\src\Client\Fixes\HighFPSFixes.cpp" />
     <ClInclude Include="..\src\Client\Fixes\WeaponFixes.cpp" />
@@ -227,6 +232,7 @@
     <ClInclude Include="..\src\Shaders\refract_dx9_fxo.hpp" />
     <ClInclude Include="..\src\Shaders\refract_fxo.hpp" />
     <ClInclude Include="..\src\Shaders\refract_thick_fxo.hpp" />
+    <ClInclude Include="..\src\Shaders\rigidshadowvolume_fxo.hpp" />
     <ClInclude Include="..\src\Shaders\screeneffect_bleach_fxo.hpp" />
     <ClInclude Include="..\src\Shaders\screeneffect_fxo.hpp" />
     <ClInclude Include="..\src\Shaders\ShadowBlur_BlurBuffer_fxo.hpp" />

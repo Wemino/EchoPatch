@@ -6,29 +6,16 @@
 
 int(__stdcall* SetConsoleVariableFloat)(const char*, float) = nullptr;
 
-float GetCameraOffset(float fov)
+// Engine default, and while CustomFOV draws the arms and weapon nearer
+constexpr float kDefaultNearZ = 4.3f;
+constexpr float kCustomFOVNearZ = 1.5f;
+
+// Cleared by CustomFOV without a weapon in hand, so the body at the camera stays out of view
+static bool customFOVDrawsNearer = true;
+
+static float GetNearZ(float nearZ)
 {
-    constexpr float data[][2] = 
-    {
-        {70.0f,  0.0f},   {75.0f,  2.5f},   {78.0f,  4.5f},
-        {80.0f,  5.75f},  {85.0f,  8.5f},   {93.0f,  12.0f},
-        {95.0f,  13.0f},  {105.0f, 17.0f},  {115.0f, 19.5f},
-        {128.0f, 23.0f}
-    };
-    constexpr size_t N = sizeof(data) / sizeof(data[0]);
-
-    size_t i = 0;
-    if (fov >= data[N - 1][0])
-    {
-        i = N - 2;
-    }
-    else if (fov > data[0][0])
-    {
-        while (fov > data[i + 1][0]) i++;
-    }
-
-    float t = (fov - data[i][0]) / (data[i + 1][0] - data[i][0]);
-    return data[i][1] + t * (data[i + 1][1] - data[i][1]);
+    return CustomFOV > 70.0f && customFOVDrawsNearer ? std::min(nearZ, kCustomFOVNearZ) : nearZ;
 }
 
 static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float fValue)
@@ -117,7 +104,8 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
             }
             else if (CustomFOV != 0.0f && varHash == HashHelper::CVarHashes::CameraAttachedOffsetZ)
             {
-                fValue = GetCameraOffset(CustomFOV);
+                // CustomFOV draws the arms and weapon larger instead
+                fValue = 0.0f;
             }
             break;
         }
@@ -130,6 +118,18 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
             if (varHash == HashHelper::CVarHashes::FovY || varHash == HashHelper::CVarHashes::FovYWidescreen)
             {
                 fValue = CustomFOV;
+            }
+            break;
+        }
+
+        case 'N':  // NearZ
+        {
+            if (CustomFOV == 0.0f && !EchoPatchMenu) break;
+
+            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
+            if (varHash == HashHelper::CVarHashes::NearZ)
+            {
+                fValue = GetNearZ(fValue);
             }
             break;
         }

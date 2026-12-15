@@ -16,6 +16,7 @@
 #include "../../Shaders/feedbackblur_fxo.hpp"
 #include "../../Shaders/depthoffield_fxo.hpp"
 #include "../../Shaders/neon_outside_fxo.hpp"
+#include "../../Shaders/rigidshadowvolume_fxo.hpp"
 
 bool(__thiscall* GetShaderFile)(int, char*, DWORD*, size_t*) = nullptr;
 
@@ -31,7 +32,12 @@ struct ShaderOverride
     // Extraction Point and Perseus Mandate ship their own build of some effects
     const uint8_t* expansionData = nullptr;
     size_t expansionSize = 0;
+    // Replaced for CustomFOV rather than FixAspectRatioBlur
+    bool customFOV = false;
 };
+
+// CustomFOV: rigid shadow volumes with the normal turn of CustomFOV
+static bool overrideShadowVolumeShaders = false;
 
 static const ShaderOverride ShaderOverrides[] =
 {
@@ -58,6 +64,8 @@ static const ShaderOverride ShaderOverrides[] =
     { "skeletal\\Solid\\Effect\\depthoffield.fxo", DepthOfFieldSkeletal_fxo, DepthOfFieldSkeletal_fxo_len },
     { "rigid\\Translucent\\neon_outside.fxo", NeonOutside_fxo, NeonOutside_fxo_len },
     { "skeletal\\Translucent\\neon_outside.fxo", NeonOutsideSkeletal_fxo, NeonOutsideSkeletal_fxo_len },
+    { "skeletal\\rigidshadowvolume.fxo", RigidShadowVolume_fxo, RigidShadowVolume_fxo_len, nullptr, 0, true },
+    { "skeletal\\rigidshadowvolume_safe.fxo", RigidShadowVolumeSafe_fxo, RigidShadowVolumeSafe_fxo_len, nullptr, 0, true },
 };
 
 static bool __fastcall GetShaderFile_Hook(int thisptr, int, char* String1, DWORD* a3, size_t* a4)
@@ -66,7 +74,7 @@ static bool __fastcall GetShaderFile_Hook(int thisptr, int, char* String1, DWORD
     {
         for (const ShaderOverride& shader : ShaderOverrides)
         {
-            if (!StrStrIA(String1, shader.path)) continue;
+            if (!(shader.customFOV ? overrideShadowVolumeShaders : FixAspectRatioBlur) || !StrStrIA(String1, shader.path)) continue;
 
             bool useExpansion = shader.expansionData && g_State.IsExpansion();
             *a3 = (DWORD)(uintptr_t)(useExpansion ? shader.expansionData : shader.data);
@@ -78,9 +86,24 @@ static bool __fastcall GetShaderFile_Hook(int thisptr, int, char* String1, DWORD
     return GetShaderFile(thisptr, String1, a3, a4);
 }
 
+static void ApplyShaderFileHook()
+{
+    static bool applied = false;
+    if (applied) return;
+
+    HookHelper::ApplyHook((void*)GetAddress(Addr::GetShaderFile), &GetShaderFile_Hook, (LPVOID*)&GetShaderFile, g_State.CurrentFEARGame == FEAR);
+    applied = true;
+}
+
 static void ApplyFixAspectRatioBlur()
 {
     if (!FixAspectRatioBlur) return;
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::GetShaderFile), &GetShaderFile_Hook, (LPVOID*)&GetShaderFile, g_State.CurrentFEARGame == FEAR);
+    ApplyShaderFileHook();
+}
+
+static void ApplyShadowVolumeShaders()
+{
+    overrideShadowVolumeShaders = true;
+    ApplyShaderFileHook();
 }

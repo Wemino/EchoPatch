@@ -61,6 +61,9 @@ enum class Addr
 	LightTranslucentObjects,
 	LightTranslucentDirectional,
 
+	// CustomFOV
+	SetObjectTransforms,
+
 	// FixKeyboardInputLanguage
 	GetDeviceObjectName,
 	GetDeviceObjectDesc,
@@ -222,6 +225,9 @@ namespace
 		/* RenderSortedList                 */ { 0x10FFF0, 0x110110, 0x1B0EE0, 0x1B2460 },
 		/* LightTranslucentObjects          */ { 0x116EA0, 0x116FC0, 0x1BC150, 0x1BDBF0 },
 		/* LightTranslucentDirectional      */ { 0x117010, 0x117130, 0x1BC2C0, 0x1BDD60 },
+
+		// CustomFOV
+		/* SetObjectTransforms              */ { 0x10EC10,      0x0, 0x1AF850, 0x1B0DC0 },
 
 		// FixKeyboardInputLanguage
 		/* GetDeviceObjectName              */ {  0x815A0,  0x816C0,  0xB52D0,  0xB6350 },

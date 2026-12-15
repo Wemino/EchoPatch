@@ -30,6 +30,10 @@ void(__thiscall* UpdatePushers)(int) = nullptr;
 void(__thiscall* UpdateGotoNodeMovement)(int) = nullptr;
 void(__thiscall* UpdateDuck)(int) = nullptr;
 
+// FixCameraPitchSnap
+void(__thiscall* CalcLocalRotationOffset)(int, const float*, const float*, float*) = nullptr;
+double(__thiscall* GetTimerAccumulatedS)(int) = nullptr;
+
 // FixKeyboardInputLanguage
 void(__thiscall* LoadUserProfile)(int, bool, bool) = nullptr;
 bool(__thiscall* RestoreDefaults)(int, uint8_t) = nullptr;

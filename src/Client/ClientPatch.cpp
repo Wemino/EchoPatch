@@ -597,6 +597,50 @@ static void ApplyFixYear2038ClientPatch()
     MemoryHelper::MakeNOP(addr_SaveScreenLocalTime + 0xA, 1);
 }
 
+// Also installed with FixCameraPitchSnap disabled for the ladder look-down limit of CustomFOV
+static void ApplyFixCameraPitchSnapClientPatch()
+{
+    if (g_State.CurrentFEARGame == FEARMP) return;
+
+    DWORD addr_ClampPitch = ScanModuleSignature(g_State.GameClient, "8B ?? 24 3C 8B ?? 24 40 8B ?? 24 08 ?? ?? ?? E8 ?? ?? ?? ?? D9 5C 24 14", "ClampPitch");
+    DWORD addr_ApplyLocalRotationOffset = ScanModuleSignature(g_State.GameClient, "83 EC 20 56 8B F1 8B 4C 24 28 D9 01 D9 05 ?? ?? ?? ?? DA E9 DF E0 F6 C4 44 7A 24", "ApplyLocalRotationOffset");
+    DWORD addr_SmoothPitchTime = ScanModuleSignature(g_State.GameClient, "8D B5 C0 01 00 00 0F 84 ?? ?? ?? ?? 8A 46 18 84 C0 74 05 DD 46 10 EB 08 8D 4E 1C E8", "SmoothPitchTime");
+    DWORD addr_TimerIsTimedOut = ScanModuleSignature(g_State.GameClient, "8D BE 58 04 00 00 8B CF E8 ?? ?? ?? ?? 84 C0 74 18 C6 86 80 04 00 00 00", "TimerIsTimedOut");
+
+    if (addr_ClampPitch == 0 || addr_ApplyLocalRotationOffset == 0 || addr_SmoothPitchTime == 0 || addr_TimerIsTimedOut == 0)
+        return;
+
+    TimerIsTimedOut = reinterpret_cast<decltype(TimerIsTimedOut)>(MemoryHelper::ResolveRelativeAddress(addr_TimerIsTimedOut, 0x9));
+    GetTimerAccumulatedS = reinterpret_cast<decltype(GetTimerAccumulatedS)>(MemoryHelper::ResolveRelativeAddress(addr_SmoothPitchTime, 0x1C));
+    CalcLocalRotationOffset = reinterpret_cast<decltype(CalcLocalRotationOffset)>(MemoryHelper::ResolveRelativeAddress(addr_ApplyLocalRotationOffset, 0x89));
+    MemoryHelper::MakeCALL(addr_ClampPitch + 0xF, reinterpret_cast<uintptr_t>(&ClampPitch_Hook));
+
+    // Already hooked by the gyro of SDLGamepadSupport when it's enabled
+    if (!ApplyLocalRotationOffset)
+        HookHelper::ApplyHook((void*)addr_ApplyLocalRotationOffset, &CameraApplyLocalRotationOffset_Hook, (LPVOID*)&ApplyLocalRotationOffset);
+}
+
+static void ApplyFixWeaponSwitchFlashClientPatch()
+{
+    if (!WeaponFixes || g_State.CurrentFEARGame == FEARMP) return;
+
+    DWORD addr_ClientWeaponMgrUpdate = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 4E 0C 85 C9 57 BF 01 00 00 00 74 ?? 8B 01 57 FF 90 ?? 00 00 00 50 6A 0E E8 ?? ?? ?? ?? 8B C8 E8", "ClientWeaponMgrUpdate");
+    DWORD addr_ClientWeaponSetVisible = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 46 1C 85 C0 75 0E 8B 86 D4 00 00 00 85 C0 0F 84 ?? ?? ?? ?? 8A 86 23 02 00 00 84 C0 53 8B 5C 24 0C 88 9E 24 02 00 00", "ClientWeaponSetVisible");
+    DWORD addr_PlaySelectAnimation = ScanModuleSignature(g_State.GameClient, "51 56 57 8B F1 E8 ?? ?? ?? ?? 8B F8 8A 87 ?? ?? 00 00 84 C0 0F 84 ?? ?? 00 00 8B CF E8 ?? ?? ?? ?? 6A 00 50 8B CF E8 ?? ?? ?? ?? 3D ?? ?? 00 00 74", "PlaySelectAnimation");
+
+    if (addr_ClientWeaponMgrUpdate == 0 || addr_ClientWeaponSetVisible == 0 || addr_PlaySelectAnimation == 0)
+        return;
+
+    weaponAnimPropSlot = MemoryHelper::ReadMemory<DWORD>(addr_ClientWeaponMgrUpdate + 0x15);
+    PlayerBodyMgrInstance = reinterpret_cast<decltype(PlayerBodyMgrInstance)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x6));
+    GetWeaponContext = reinterpret_cast<decltype(GetWeaponContext)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x1D));
+    GetCurrentAnimProp = reinterpret_cast<decltype(GetCurrentAnimProp)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x27));
+    animPropSelect = MemoryHelper::ReadMemory<int>(addr_PlaySelectAnimation + 0x2C);
+
+    HookHelper::ApplyHook((void*)addr_ClientWeaponMgrUpdate, &ClientWeaponMgrUpdate_Hook, (LPVOID*)&ClientWeaponMgrUpdate);
+    HookHelper::ApplyHook((void*)addr_ClientWeaponSetVisible, &ClientWeaponSetVisible_Hook, (LPVOID*)&ClientWeaponSetVisible);
+}
+
 static void ApplyAutoResolutionClientPatch()
 {
     if (!AutoResolution) return;
@@ -884,6 +928,8 @@ void ApplyClientPatch()
 	ApplyHighResolutionReflectionsClientPatch();
 	ApplyFixWaterReflectionsClientPatch();
 	ApplyFixYear2038ClientPatch();
+	ApplyFixCameraPitchSnapClientPatch();
+	ApplyFixWeaponSwitchFlashClientPatch();
 	ApplyAutoResolutionClientPatch();
 	ApplyKeyboardInputLanguageClientCheck();
 	ApplyWeaponFixesClientPatch();
@@ -891,6 +937,8 @@ void ApplyClientPatch()
 	ApplyConsoleDebugToolsClientPatch();
 	ApplyClientFXHook();
 	ApplyDisableHipFireAccuracyPenalty();
+	ApplyCustomFOVClientPatch();
+	ApplyWeaponCameraClientPatch();
 	ApplyGameDatabaseHook();
 	ApplyClientPatchSet1();
 	ApplyClientPatchSet2();

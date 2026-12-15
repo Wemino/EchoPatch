@@ -112,6 +112,8 @@ Addresses several weapon-related issues:
 - Automatic weapons stuck in firing animation when loading a save made mid-fire.
 - Weapon cycling not working when there's an empty slot between two weapons.
 - Weapon model position not updating correctly after reloading a save with the same weapon equipped.
+- The next weapon flashing in the previous weapon's hands when switching quickly.
+- The player's shadow snapping to the next weapon's pose when switching.
 
 > **Note**: These issues were partially fixed in the Extraction Point and Perseus Mandate expansions.
 
@@ -314,21 +316,15 @@ Multiplier applied to mouse aiming to compensate for high sensitivity (does not 
 Set `MouseAimMultiplier` in `EchoPatch.ini` (default `1.0`).
 
 ## Custom FOV
-Overrides the default 70° field of view and applies automatic viewmodel correction to preserve proper viewmodel proportions at wider FOVs.  
+Overrides the default 70° field of view, up to 110°, improving on the previous viewmodel correction. Instead of moving the camera forward, the camera stays at the player's eyes and the arms and weapon are drawn as they look at 70°, the view their models and animations were made for. Weapons keep their shape and details at any FOV, such as the Laser Carbine's ammo counter, reload animations look as designed, the arms no longer clip through the legs when looking down, and the body and its shadow line up with the world.  
 Set `CustomFOV` in `EchoPatch.ini` (0 = disabled).
 
-<div align="center">
-  <table>
-    <tr>
-      <td width="50%"><img style="width:100%" src="https://raw.githubusercontent.com/Wemino/EchoPatch/main/assets/FOV_NoCorrection.png"></td>
-      <td width="50%"><img style="width:100%" src="https://raw.githubusercontent.com/Wemino/EchoPatch/main/assets/FOV_Corrected.png"></td>
-    </tr>
-    <tr>
-      <td align="center">FOV 95 (No Correction)</td>
-      <td align="center">FOV 95 (Corrected)</td>
-    </tr>
-  </table>
-</div>
+## Weapon Camera Position
+A few weapons' animations hold the camera in a different spot, so the view jumps when switching to them: the Shotgun and Chain Lightning Gun to the right, the SMG and Minigun to the left, and the Laser Carbine down and forward. The crouched Minigun also sits to the left, and crouched, the camera bumps slightly when switching between the SMG, Minigun, Cannon, Missile Launcher, Plasma weapon or Grenade Launcher and the other weapons.  
+`UnifyWeaponCameraPosition = 1` (default) puts the camera in the same spot for every weapon, standing or crouched, with the arms and weapon moving along. With it disabled, the shift is eased instead.
+
+## Camera Pitch Snap Fix
+Crouching or starting to move while looking down lowers how far you can look down, and the view snapped up to the new limit. With `FixCameraPitchSnap = 1` (default) it eases there instead.
 
 ## Disable Letterboxing
 Disables cutscene letterboxing when `DisableLetterbox = 1` in `EchoPatch.ini`.

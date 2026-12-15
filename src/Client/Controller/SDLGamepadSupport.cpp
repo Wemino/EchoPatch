@@ -313,7 +313,7 @@ static void __fastcall ApplyLocalRotationOffset_Hook(int thisPtr, int, float* vP
 		}
 	}
 
-	ApplyLocalRotationOffset(thisPtr, vPYROffset);
+	ApplyLocalRotationOffsetEased(thisPtr, vPYROffset);
 }
 
 static void __fastcall BeginAim_Hook(BYTE* thisPtr, int)
