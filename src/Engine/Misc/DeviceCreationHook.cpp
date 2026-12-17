@@ -3,6 +3,9 @@
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
 
+// DX12 mode's adapter, in DX12Direct3D9.cpp
+namespace DX12 { SIZE_T GetDedicatedVideoMemory(); }
+
 static void* hookedSetTextureAddr = nullptr;
 
 bool(__thiscall* CreateAndInitializeDevice)(DWORD*, DWORD*, DWORD*, int, char) = nullptr;
@@ -34,7 +37,11 @@ static bool __fastcall CreateAndInitializeDevice_Hook(DWORD* thisp, int, DWORD* 
     if (FastVRAMDetection)
     {
         IDXGIFactory1* pFactory = nullptr;
-        if (CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&pFactory) == S_OK)
+        if (EnableDX12)
+        {
+            g_State.cachedVRAM = DX12::GetDedicatedVideoMemory();
+        }
+        else if (CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&pFactory) == S_OK)
         {
             IDirect3D9* d3d = *reinterpret_cast<IDirect3D9**>(GetAddress(Addr::Direct3D));
             HMONITOR hMonitor = d3d ? d3d->GetAdapterMonitor(a2[0]) : nullptr;

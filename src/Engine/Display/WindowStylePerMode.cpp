@@ -16,6 +16,11 @@ static void UpdateWindowStyle(HWND hWnd, UINT width, UINT height, bool windowed)
     // Borderless in fullscreen
     if (!windowed)
     {
+        // In DX12 mode a window already borderless and topmost is left alone
+        // Restyling it in exclusive fullscreen was followed by stalls
+        bool isTopmost = (GetWindowLongA(hWnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
+        if (EnableDX12 && visible && isTopmost && !IsIconic(hWnd) && !(GetWindowLongA(hWnd, GWL_STYLE) & (WS_CAPTION | WS_THICKFRAME))) return;
+
         SetWindowLongA(hWnd, GWL_STYLE, WS_POPUP | visible);
         SetWindowPos(hWnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_FRAMECHANGED);
         ShowWindow(hWnd, SW_SHOW);

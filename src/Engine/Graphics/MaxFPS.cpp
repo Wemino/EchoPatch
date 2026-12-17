@@ -7,6 +7,9 @@
 #include "../../Addresses.cpp"
 #include "SSAAResolve.cpp"
 
+// DX12 mode's fullscreen, in DX12Device.cpp
+namespace DX12 { bool GetFullscreenSize(UINT& width, UINT& height); }
+
 int(__thiscall* InitializePresentationParameters)(DWORD*, DWORD*, unsigned __int8) = nullptr;
 
 static IDirect3D9* const* s_direct3D = nullptr;
@@ -53,9 +56,22 @@ static std::vector<UINT> GetSupportedRefreshRates(UINT width, UINT height)
     return refreshRates;
 }
 
+// DX12 mode keeps the desktop resolution in fullscreen, only its refresh rates can be set
+static std::vector<UINT> GetResolutionRefreshRates()
+{
+    UINT width = g_State.displayWidth;
+    UINT height = g_State.displayHeight;
+    if (EnableDX12 && !g_State.isWindowed)
+    {
+        DX12::GetFullscreenSize(width, height);
+    }
+
+    return GetSupportedRefreshRates(width, height);
+}
+
 static std::vector<UINT> GetDisplayRefreshRates()
 {
-    std::vector<UINT> refreshRates = GetSupportedRefreshRates(g_State.displayWidth, g_State.displayHeight);
+    std::vector<UINT> refreshRates = GetResolutionRefreshRates();
 
     if (refreshRates.empty())
     {
@@ -99,7 +115,7 @@ static UINT GetFullscreenRefreshRate()
     if (g_State.isWindowed || !g_State.isVsyncEnabled) return D3DPRESENT_RATE_DEFAULT;
 
     UINT maxFPS = GetMaxFPS();
-    std::vector<UINT> refreshRates = GetSupportedRefreshRates(g_State.displayWidth, g_State.displayHeight);
+    std::vector<UINT> refreshRates = GetResolutionRefreshRates();
 
     return std::find(refreshRates.begin(), refreshRates.end(), maxFPS) != refreshRates.end() ? maxFPS : D3DPRESENT_RATE_DEFAULT;
 }

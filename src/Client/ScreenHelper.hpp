@@ -43,6 +43,7 @@ namespace ScreenHelper
     using RunConsoleCommand_t = int(__thiscall*)(int, const char*);
     using ControlEnable_t = void(__thiscall*)(int*, bool);
     using ControlUpdateData_t = void(__thiscall*)(int*, bool);
+    using ControlDestroy_t = void(__thiscall*)(int*);
 
     // CBaseScreen virtual functions
     static constexpr int VTBL_SCREEN_ON_COMMAND = 1;
@@ -56,6 +57,7 @@ namespace ScreenHelper
     static constexpr int VTBL_SCREENMGR_SET_CURRENT_SCREEN = 17;
 
     // CLTGUICtrl virtual functions
+    static constexpr int VTBL_CTRL_DESTROY = 3;
     static constexpr int VTBL_CTRL_ENABLE = 40;
     static constexpr int VTBL_CTRL_UPDATE_DATA = 42;
 
@@ -445,6 +447,11 @@ namespace ScreenHelper
     static void CallControlUpdateData(int* control, bool saveAndValidate)
     {
         reinterpret_cast<ControlUpdateData_t>(GetVirtualFunction(control, VTBL_CTRL_UPDATE_DATA))(control, saveAndValidate);
+    }
+
+    static void CallControlDestroy(int* control)
+    {
+        reinterpret_cast<ControlDestroy_t>(GetVirtualFunction(control, VTBL_CTRL_DESTROY))(control);
     }
 
     static void InitControlStruct(int* structData, int count, int width, int fontSize)

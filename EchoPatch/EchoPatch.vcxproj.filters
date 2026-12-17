@@ -179,6 +179,27 @@
     <ClInclude Include="..\src\Engine\Display\WindowStylePerMode.cpp">
       <Filter>Engine\Display</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\DX12\DX12Core.cpp">
+      <Filter>Engine\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\DX12\DX12Device.cpp">
+      <Filter>Engine\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\DX12\DX12Direct3D9.cpp">
+      <Filter>Engine\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\DX12\DX12Layer.hpp">
+      <Filter>Engine\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\DX12\DX12Mode.cpp">
+      <Filter>Engine\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\DX12\DX12Resources.cpp">
+      <Filter>Engine\DX12</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\DX12\DX12ShaderTranslator.cpp">
+      <Filter>Engine\DX12</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Extra\ASILoader.cpp">
       <Filter>Engine\Extra</Filter>
     </ClInclude>
@@ -414,6 +435,9 @@
     </Filter>
     <Filter Include="Engine\Display">
       <UniqueIdentifier>{f3daf543-4bc5-4c81-a9f3-3a6fa189ae49}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Engine\DX12">
+      <UniqueIdentifier>{6d0f3c2a-8e41-4b7a-9c55-2f1e7a9b4d83}</UniqueIdentifier>
     </Filter>
     <Filter Include="Engine\Extra">
       <UniqueIdentifier>{30cbe4d0-57ea-4aa2-ac96-3dab76efcd18}</UniqueIdentifier>

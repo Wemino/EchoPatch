@@ -37,6 +37,9 @@ namespace ScreenDisplayHook
     // Refresh rates listed by the cycle
     static std::vector<UINT> s_refreshRates;
 
+    // Index shown by the cycle when the screen got the focus
+    static uint8_t s_focusSelection = 0;
+
     // =========================================================================
     // FPS Limit
     // =========================================================================
@@ -65,6 +68,19 @@ namespace ScreenDisplayHook
         IniHelper::Save();
     }
 
+    static void AddFPSLimitStrings(int* cycle)
+    {
+        auto vtable = *(uintptr_t*)cycle;
+        AddString_t addStringFn = (AddString_t)(*(uintptr_t*)(vtable + 220));
+
+        wchar_t text[32];
+        for (UINT refreshRate : s_refreshRates)
+        {
+            swprintf_s(text, L"%u FPS", refreshRate);
+            addStringFn(cycle, text);
+        }
+    }
+
     static void AddFPSLimitCycle(int* screen, const ToggleCreate& vsyncCreate)
     {
         s_refreshRates = GetDisplayRefreshRates();
@@ -83,18 +99,22 @@ namespace ScreenDisplayHook
             return;
 
         CallAddControl(screen, cycle);
-
-        auto vtable = *(uintptr_t*)cycle;
-        AddString_t addStringFn = (AddString_t)(*(uintptr_t*)(vtable + 220));
-
-        wchar_t text[32];
-        for (UINT refreshRate : s_refreshRates)
-        {
-            swprintf_s(text, L"%u FPS", refreshRate);
-            addStringFn(cycle, text);
-        }
+        AddFPSLimitStrings(cycle);
 
         s_fpsLimitCycle = cycle;
+    }
+
+    // The screen is only built once, the refresh rates change with the resolution and the windowed mode
+    static void UpdateFPSLimitStrings()
+    {
+        std::vector<UINT> refreshRates = GetDisplayRefreshRates();
+        if (refreshRates == s_refreshRates)
+            return;
+
+        s_refreshRates = refreshRates;
+
+        CallControlDestroy(s_fpsLimitCycle);
+        AddFPSLimitStrings(s_fpsLimitCycle);
     }
 
     // =========================================================================
@@ -160,8 +180,12 @@ namespace ScreenDisplayHook
 
         if (bFocus)
         {
+            UpdateFPSLimitStrings();
             g_FPSLimitSelection = MaxFPSToSelection(GetMaxFPS());
             CScreenDisplay_OnFocus(thisPtr, bFocus);
+
+            CallControlUpdateData(s_fpsLimitCycle, true);
+            s_focusSelection = g_FPSLimitSelection;
             return;
         }
 
@@ -170,7 +194,12 @@ namespace ScreenDisplayHook
         if (isApplying)
         {
             CallScreenUpdateData(thisPtr, true);
-            ApplyFPSLimit(SelectionToMaxFPS(g_FPSLimitSelection));
+
+            // MaxFPS is left alone unless another limit was picked
+            if (g_FPSLimitSelection != s_focusSelection)
+            {
+                ApplyFPSLimit(SelectionToMaxFPS(g_FPSLimitSelection));
+            }
         }
 
         CScreenDisplay_OnFocus(thisPtr, bFocus);

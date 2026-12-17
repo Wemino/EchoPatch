@@ -21,6 +21,9 @@
 
 IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
+// DX12 mode's fullscreen, in DX12Device.cpp
+namespace DX12 { void MapToBackBuffer(IDirect3DDevice9* device, POINT& point); }
+
 // Types
 enum class ConsoleEntryType { EngineCommand, Program, ServerCommand, EngineVar, RenderVar, ConfigVar, ServerVar };
 
@@ -2440,6 +2443,21 @@ inline void CheckDevice()
 }
 
 // Input
+// DX12 mode's fullscreen window covers the display, the cursor is moved to the back buffer like mouse messages
+inline void AddCursorPosEvent(ImGuiIO& io)
+{
+    POINT pt;
+    if (GetCursorPos(&pt) && ScreenToClient(g_hWnd, &pt))
+    {
+        if (EnableDX12)
+        {
+            DX12::MapToBackBuffer(g_pDevice, pt);
+        }
+
+        io.AddMousePosEvent((float)pt.x, (float)pt.y);
+    }
+}
+
 // Fallback when the game window hook isn't installed, the game window procedure swallows the mouse messages
 inline void UpdateMouseInputFallback()
 {
@@ -2447,11 +2465,7 @@ inline void UpdateMouseInputFallback()
         return;
 
     ImGuiIO& io = ImGui::GetIO();
-    POINT pt;
-    if (GetCursorPos(&pt) && ScreenToClient(g_hWnd, &pt))
-    {
-        io.AddMousePosEvent((float)pt.x, (float)pt.y);
-    }
+    AddCursorPosEvent(io);
 
     bool swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
     io.AddMouseButtonEvent(ImGuiMouseButton_Left, (GetAsyncKeyState(swapped ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0);
@@ -3518,6 +3532,30 @@ inline void EndOverlayPanel()
     ImGui::End();
 }
 
+// DX12 mode keeps the desktop resolution in fullscreen, the back buffer is scaled to a window over the display
+// The frame is laid out on the back buffer as in Direct3D 9, ImGui reads the window cursor until a WM_MOUSEMOVE
+inline void UseBackBufferPixels(IDirect3DDevice9* pDevice)
+{
+    IDirect3DSurface9* pBackBuffer = nullptr;
+    if (FAILED(pDevice->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &pBackBuffer)))
+        return;
+
+    D3DSURFACE_DESC desc;
+    HRESULT hr = pBackBuffer->GetDesc(&desc);
+    pBackBuffer->Release();
+
+    ImGuiIO& io = ImGui::GetIO();
+    if (FAILED(hr) || (io.DisplaySize.x == (float)desc.Width && io.DisplaySize.y == (float)desc.Height))
+        return;
+
+    io.DisplaySize = ImVec2((float)desc.Width, (float)desc.Height);
+
+    if (g_visible)
+    {
+        AddCursorPosEvent(io);
+    }
+}
+
 inline void Render(IDirect3DDevice9* pDevice)
 {
     if (g_needsScaleRebuild)
@@ -3545,6 +3583,11 @@ inline void Render(IDirect3DDevice9* pDevice)
     // The DX9 backend saves and restores the device state around its own rendering
     ImGui_ImplDX9_NewFrame();
     ImGui_ImplWin32_NewFrame();
+
+    if (EnableDX12)
+    {
+        UseBackBufferPixels(pDevice);
+    }
 
     if (g_visible && !g_mouseMessagesSeen)
     {

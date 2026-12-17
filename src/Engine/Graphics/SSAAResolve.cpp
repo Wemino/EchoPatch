@@ -6,6 +6,9 @@
 #include "../../Globals.cpp"
 #include "../../Shaders/ssaa_resolve_cso.hpp"
 
+// DX12 mode's own resolve, in DX12Device.cpp
+namespace DX12 { bool ResolveSupersampling(IDirect3DDevice9* device, IDirect3DTexture9* source, IDirect3DSurface9* dest); }
+
 // ===========================
 // SSAAResolve
 // ===========================
@@ -89,6 +92,9 @@ static bool CreateSSAAResolve(IDirect3DDevice9* device, D3DFORMAT format, int ta
 
 static bool ResolveSSAA(IDirect3DDevice9* device, IDirect3DTexture9* source, IDirect3DSurface9* dest)
 {
+    // The shaders below need Shader Model 3.0, which DX12 mode doesn't report
+    if (EnableDX12) return DX12::ResolveSupersampling(device, source, dest);
+
     D3DSURFACE_DESC sourceDesc, destDesc;
     if (FAILED(source->GetLevelDesc(0, &sourceDesc)) || FAILED(dest->GetDesc(&destDesc)))
         return false;

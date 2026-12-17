@@ -52,6 +52,7 @@ static void ReadConfig()
     SavePersistentWorldState = IniHelper::ReadInteger("Graphics", "SavePersistentWorldState", 1) == 1;
     MaxShellCasings = IniHelper::ReadInteger("Graphics", "MaxShellCasings", 200);
     ExtraBulletHoles = IniHelper::ReadInteger("Graphics", "ExtraBulletHoles", 0);
+    EnableDX12 = IniHelper::ReadInteger("Graphics", "EnableDX12", 0) == 1;
 
     // Display
     CustomFOV = IniHelper::ReadFloat("Display", "CustomFOV", 0.0f);
@@ -318,6 +319,9 @@ static void Init()
     {
         CrashHandler::Install(true, true);
     }
+
+    // Before the fixes, it turns off the ones for Direct3D 9 drivers
+    ApplyDX12Mode();
 
     // Get the handle of the client as soon as it is loaded
     ApplyClientHook();

@@ -302,6 +302,7 @@ bool EnablePersistentWorldState = false;
 bool SavePersistentWorldState = false;
 int MaxShellCasings = 0;
 int ExtraBulletHoles = 0;
+bool EnableDX12 = false;
 
 // Display
 float CustomFOV = 0;

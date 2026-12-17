@@ -172,6 +172,13 @@
     <ClInclude Include="..\src\Engine\Display\AutoResolution.cpp" />
     <ClInclude Include="..\src\Engine\Display\FixWindow.cpp" />
     <ClInclude Include="..\src\Engine\Display\WindowStylePerMode.cpp" />
+    <ClInclude Include="..\src\Engine\DX12\DX12Core.cpp" />
+    <ClInclude Include="..\src\Engine\DX12\DX12Device.cpp" />
+    <ClInclude Include="..\src\Engine\DX12\DX12Direct3D9.cpp" />
+    <ClInclude Include="..\src\Engine\DX12\DX12Layer.hpp" />
+    <ClInclude Include="..\src\Engine\DX12\DX12Mode.cpp" />
+    <ClInclude Include="..\src\Engine\DX12\DX12Resources.cpp" />
+    <ClInclude Include="..\src\Engine\DX12\DX12ShaderTranslator.cpp" />
     <ClInclude Include="..\src\Engine\Extra\ASILoader.cpp" />
     <ClInclude Include="..\src\Engine\Extra\DisablePunkBuster.cpp" />
     <ClInclude Include="..\src\Engine\Extra\SaveFolderRedirect.cpp" />

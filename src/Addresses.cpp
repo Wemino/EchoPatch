@@ -159,6 +159,9 @@ enum class Addr
 	TextureDataDestructor,
 	ReadDDSTextureData,
 
+	// DX12Mode
+	Direct3DCreate9Import,
+
 	Count
 };
 
@@ -235,7 +238,7 @@ namespace
 		/* StretchRect                      */ {  0xF48B0,  0xF49D0, 0x189D90, 0x18B2C0 },
 
 		// ReducedMipMapBias
-		/* MipMapBias                       */ { 0x16D5C4, 0x16D5C4, 0x212B94, 0x212B94 },
+		/* MipMapBias                       */ { 0x16D5C4, 0x16D5C4, 0x212B94, 0x214BA4 },
 		/* LoadWorld                        */ {  0x60D50,  0x60E70,  0x84E10,  0x85B70 },
 		/* DestroyTextureWrapper            */ { 0x10A1A0, 0x10A2C0, 0x1A7DD0, 0x1A94A0 },
 		/* CreateTextureWrapper             */ { 0x10B790, 0x10B8B0, 0x1AA040, 0x1AB700 },
@@ -320,6 +323,9 @@ namespace
 		/* TextureDataConstructor           */ {      0x0,      0x0, 0x186940,      0x0 },
 		/* TextureDataDestructor            */ {      0x0,      0x0, 0x186970,      0x0 },
 		/* ReadDDSTextureData               */ {      0x0,      0x0, 0x1D3BF0,      0x0 },
+
+		// DX12Mode
+		/* Direct3DCreate9Import            */ { 0x14C4E0, 0x14C4E0, 0x1EA654, 0x1EC668 },
 	};
 }
 

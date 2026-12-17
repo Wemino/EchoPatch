@@ -1278,7 +1278,7 @@ static void ReleaseAllGameButtons()
     }
 }
 
-static bool IsStickDirectionPressed(int direction)
+static int GetStickDirectionValue(int direction)
 {
     Sint16 lx = SDL_GetGamepadAxis(s_pGamepad, SDL_GAMEPAD_AXIS_LEFTX);
     Sint16 ly = SDL_GetGamepadAxis(s_pGamepad, SDL_GAMEPAD_AXIS_LEFTY);
@@ -1287,11 +1287,11 @@ static bool IsStickDirectionPressed(int direction)
 
     switch (direction)
     {
-        case 0: return (ly < -STICK_DEADZONE) || (ry < -STICK_DEADZONE); // Up
-        case 1: return (ly > STICK_DEADZONE) || (ry > STICK_DEADZONE);  // Down
-        case 2: return (lx < -STICK_DEADZONE) || (rx < -STICK_DEADZONE); // Left
-        case 3: return (lx > STICK_DEADZONE) || (rx > STICK_DEADZONE);  // Right
-        default: return false;
+        case 0: return std::max(-ly, -ry); // Up
+        case 1: return std::max(ly, ry);   // Down
+        case 2: return std::max(-lx, -rx); // Left
+        case 3: return std::max(lx, rx);   // Right
+        default: return 0;
     }
 }
 
@@ -1933,6 +1933,28 @@ static void ProcessMenuNavigation()
         { cancelButton,                  VK_ESCAPE },
     };
 
+    int directionValue[4];
+    int activeDirection = -1;
+
+    for (int i = 0; i < 4; i++)
+    {
+        bool dpadPressed = SDL_GetGamepadButton(s_pGamepad, menuNavigation[i].button);
+        directionValue[i] = dpadPressed ? SDL_JOYSTICK_AXIS_MAX : GetStickDirectionValue(i);
+
+        if (g_Controller.menuButtons[i].isPressed && directionValue[i] > STICK_DEADZONE)
+            activeDirection = i;
+    }
+
+    if (activeDirection < 0)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            bool isNewPush = directionValue[i] > STICK_DEADZONE && !g_Controller.menuButtons[i].wasHandled;
+            if (isNewPush && (activeDirection < 0 || directionValue[i] > directionValue[activeDirection]))
+                activeDirection = i;
+        }
+    }
+
     for (int i = 0; i < 6; i++)
     {
         auto& btnState = g_Controller.menuButtons[i];
@@ -1940,9 +1962,9 @@ static void ProcessMenuNavigation()
 
         if (i < 4) // D-Pad directions
         {
-            bool dpadPressed = SDL_GetGamepadButton(s_pGamepad, menuNavigation[i].button);
-            bool stickPressed = IsStickDirectionPressed(i);
-            pressed = dpadPressed || stickPressed;
+            pressed = (i == activeDirection);
+
+            btnState.wasHandled = directionValue[i] > STICK_DEADZONE;
 
             // Repeat while held
             if (pressed && btnState.isPressed)

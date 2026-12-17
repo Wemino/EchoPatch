@@ -4,6 +4,7 @@
 #include "../Engine/Console/EngineInterfaces.cpp"
 #include "ScreenHelper.hpp"
 #include "LAAPatcher.hpp"
+#include "../Engine/DX12/DX12Mode.cpp"
 
 namespace ScreenEchoPatchHook
 {
@@ -69,6 +70,7 @@ namespace ScreenEchoPatchHook
 
     enum SettingIndex
     {
+        ENABLE_DX12,
         HIGH_RESOLUTION_REFLECTIONS,
         SSAA_SCALE,
         NO_LOD_BIAS,
@@ -161,6 +163,7 @@ namespace ScreenEchoPatchHook
     static const Setting s_settings[] =
     {
         // Graphics
+        { CUSTOM_SCREEN_GRAPHICS, "Graphics",   "EnableDX12",                    "IDS_HELP_DIRECTX_12",                  true,  L"DirectX 12" },
         { CUSTOM_SCREEN_GRAPHICS, "Graphics",   "HighResolutionReflections",     "IDS_HELP_HIGH_RESOLUTION_REFLECTIONS", false, L"High Resolution Reflections" },
         { CUSTOM_SCREEN_GRAPHICS, "Graphics",   "SSAAScale",                     "IDS_HELP_SUPERSAMPLING",               false, nullptr, false, "IDS_SUPERSAMPLING",          100, 100, 400, 25, &SSAAScaleText },
         { CUSTOM_SCREEN_GRAPHICS, "Graphics",   "NoLODBias",                     "IDS_HELP_MAXIMUM_MODEL_DETAIL",        false, L"Maximum Model Detail" },
@@ -200,6 +203,9 @@ namespace ScreenEchoPatchHook
     // Values of EchoPatch.ini when the game started and when the menu was shown
     static float s_startupValues[SETTING_COUNT] = {};
     static float s_shownValues[SETTING_COUNT] = {};
+
+    // DirectX 12 was turned on in the menu while the game runs on Direct3D 9
+    static bool s_isDX12TurnedOn = false;
 
     static int* s_customScreens[CUSTOM_SCREEN_COUNT] = {};
     static int s_optionsScreenId = -1;
@@ -270,6 +276,7 @@ namespace ScreenEchoPatchHook
     {
         switch (index)
         {
+            case ENABLE_DX12: return EnableDX12;
             case HIGH_RESOLUTION_REFLECTIONS: return HighResolutionReflections;
             case SSAA_SCALE: return SSAAScale;
             case NO_LOD_BIAS: return NoLODBias;
@@ -298,8 +305,16 @@ namespace ScreenEchoPatchHook
     {
         const Setting& setting = s_settings[index];
 
+        // Forced off by DX12 mode, its textures have no copy in the memory of the game
+        if (index == REDUCE_TEXTURE_MEMORY && EnableDX12)
+            return 0.0f;
+
         if (IsSlider(setting))
             return IniHelper::ReadFloat(setting.section, setting.key, GetCurrentValue(index));
+
+        // Off while the game runs on Direct3D 9, also when DX12 mode failed or couldn't be used
+        if (index == ENABLE_DX12 && !EnableDX12 && !s_isDX12TurnedOn)
+            return 0.0f;
 
         return IniHelper::ReadInteger(setting.section, setting.key, static_cast<int>(GetCurrentValue(index))) == 1 ? 1.0f : 0.0f;
     }
@@ -481,6 +496,11 @@ namespace ScreenEchoPatchHook
         }
 
         UpdateRequiredSettingToggles(screenIndex);
+
+        if (screenIndex == CUSTOM_SCREEN_MEMORY && EnableDX12 && s_controls[REDUCE_TEXTURE_MEMORY])
+        {
+            CallControlEnable(s_controls[REDUCE_TEXTURE_MEMORY], false);
+        }
 
         // Only if the game can't use 4GB of memory yet
         if (screenIndex == CUSTOM_SCREEN_MEMORY && !LAAPatcher::HasLargeAddressSpace())
@@ -683,6 +703,12 @@ namespace ScreenEchoPatchHook
         // Not closed normally, the game doesn't expect it in the middle of a frame
         if (length > 0 && length < MAX_PATH && LAAPatcher::StartNewInstance(exePath, applyLAAPatch))
         {
+            // The next instance waits for this one to end
+            if (EnableDX12)
+            {
+                DX12::EndSession();
+            }
+
             TerminateProcess(GetCurrentProcess(), 0);
         }
 
@@ -736,6 +762,13 @@ namespace ScreenEchoPatchHook
             IniHelper::iniReader[setting.section][setting.key] = GetIniValue(i, value);
             s_shownValues[i] = value;
             isSaveNeeded = true;
+
+            // The failures of the last sessions are forgotten, so DX12 mode is tried again at the next start
+            if (i == ENABLE_DX12 && value != 0.0f && !EnableDX12)
+            {
+                ForgetDX12Failures();
+                s_isDX12TurnedOn = true;
+            }
 
             if (setting.requiresRestart)
             {

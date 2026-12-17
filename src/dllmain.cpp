@@ -35,6 +35,7 @@
 #include "Engine/Extra/DisablePunkBuster.cpp"
 #include "Engine/Extra/ASILoader.cpp"
 #include "Engine/Fixes/DisableJoystick.cpp"
+#include "Engine/DX12/DX12Mode.cpp"
 
 #include "Controller/Controller.cpp"
 

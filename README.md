@@ -223,6 +223,20 @@ Unlike the in-game FSAA option, which cannot be combined with soft shadows, SSAA
 
 > **Note**: FSAA is automatically turned off when supersampling is enabled, as the two are incompatible. Supersampling has a significant performance cost, a value of `2.0` renders 4x as many pixels.
 
+## DX12 Mode
+Renders the game with Direct3D 12 instead of Direct3D 9. EchoPatch carries out the game's Direct3D 9 calls on Direct3D 12, so the game, its shaders and its options work as before.
+
+The game stays on Direct3D 9 when:
+- Windows 10 1909 or later, or a GPU with Direct3D 12 support, is missing.
+- A Direct3D 9 wrapper is installed as `d3d9.dll` (dgVoodoo2, DXVK, ReShade...), which keeps working as before.
+- DX12 mode failed twice in a row with the same GPU driver and EchoPatch version.
+- The `DX12` folder cannot be written to.
+
+**DirectX 12** then shows as Off in the EchoPatch menu, turning it on tries DX12 mode again at the next start.  
+The log and the caches of DX12 mode are kept in the `DX12` folder next to `FEAR.exe`.  
+Extraction Point and Perseus Mandate share its shader cache and keep their log, session and pipelines in a folder of their own inside it.  
+Disabled by default, turn on **DirectX 12** in Options → EchoPatch → Graphics or set `EnableDX12 = 1` in `EchoPatch.ini` to enable.
+
 ## HD Reflections & Displays
 Improves resolution quality of reflective surfaces and displays.
 

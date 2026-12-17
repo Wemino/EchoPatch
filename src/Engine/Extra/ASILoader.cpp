@@ -6,14 +6,19 @@
 // LoadASIPlugins
 // =============
 
+// The expansions run from a subfolder, so use the plugins folder of the main game
+static std::filesystem::path GetPluginsFolder()
+{
+	const std::filesystem::path modulePath = std::filesystem::path(SystemHelper::GetModulePath());
+
+	return (g_State.IsExpansion() ? modulePath.parent_path() : modulePath) / "plugins";
+}
+
 static void ApplyASILoader()
 {
 	if (!LoadASIPlugins || g_State.isUALPresent) return;
 
-	const std::filesystem::path modulePath = std::filesystem::path(SystemHelper::GetModulePath());
-
-	// The expansions run from a subfolder, so use the plugins folder of the main game
-	const std::filesystem::path directory = (g_State.IsExpansion() ? modulePath.parent_path() : modulePath) / "plugins";
+	const std::filesystem::path directory = GetPluginsFolder();
 
 	std::error_code error;
 
