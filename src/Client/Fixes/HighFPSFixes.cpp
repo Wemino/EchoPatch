@@ -75,38 +75,6 @@ static bool __fastcall LoadFxDll_Hook(int thisPtr, int, char* Source, char a3)
 	return result;
 }
 
-static void __fastcall UpdateOnGround_Hook(int thisPtr, int)
-{
-	bool* pJumped = reinterpret_cast<bool*>(thisPtr + 0x78);
-	bool* pOnGround = reinterpret_cast<bool*>(thisPtr + 0x64);
-
-	// Detect jump start
-	if (!previousJumpState && *pJumped)
-	{
-		jumpElapsedTime = 0.0;
-	}
-
-	UpdateOnGround(thisPtr);
-
-	// Maintain jump state for a few frames
-	if (jumpElapsedTime >= 0.0)
-	{
-		if (jumpElapsedTime < TARGET_FRAME_TIME)
-		{
-			*pJumped = true;
-			*pOnGround = false;
-			jumpElapsedTime += g_State.simulationFrameTime;
-		}
-		else
-		{
-			jumpElapsedTime = -1.0; // Mark as inactive
-		}
-	}
-
-	// Update tracking state
-	previousJumpState = *pJumped;
-}
-
 static void __fastcall UpdateWaveProp_Hook(int thisPtr, int, float frameDelta)
 {
 	// Updates water wave propagation at fixed time intervals for consistent simulation
@@ -680,4 +648,45 @@ unsigned int __fastcall HandleMsgSlowMo_Hook(int* pThis, int, void* pMsg)
 	unsigned int result = HandleMsgSlowMo(pThis, pMsg);
 	g_State.clientSlowMoCharge = *(double*)((char*)pThis + 880);
 	return result;
+}
+
+// ====================================
+//  HighFPSFixes & PlayerAnimationFixes
+// ====================================
+
+static void __fastcall UpdateOnGround_Hook(int thisPtr, int)
+{
+	bool* pJumped = reinterpret_cast<bool*>(thisPtr + 0x78);
+	bool* pOnGround = reinterpret_cast<bool*>(thisPtr + 0x64);
+
+	// Detect jump start
+	if (HighFPSFixes && !previousJumpState && *pJumped)
+	{
+		jumpElapsedTime = 0.0;
+	}
+
+	UpdateOnGround(thisPtr);
+
+	// Maintain jump state for a few frames
+	if (jumpElapsedTime >= 0.0)
+	{
+		if (jumpElapsedTime < TARGET_FRAME_TIME)
+		{
+			*pJumped = true;
+			*pOnGround = false;
+			jumpElapsedTime += g_State.simulationFrameTime;
+		}
+		else
+		{
+			jumpElapsedTime = -1.0; // Mark as inactive
+		}
+	}
+
+	// Update tracking state
+	previousJumpState = *pJumped;
+
+	if (PlayerAnimationFixes)
+	{
+		UpdateFallAnimation(thisPtr, reinterpret_cast<DWORD>(_ReturnAddress()));
+	}
 }

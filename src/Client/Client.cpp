@@ -14,7 +14,6 @@
 bool(__thiscall* LoadFxDll)(int, char*, char) = nullptr;
 
 // HighFPSFixes
-void(__thiscall* UpdateOnGround)(int) = nullptr;
 void(__thiscall* UpdateWaveProp)(int, float) = nullptr;
 double(__thiscall* GetMaxRecentVelocityMag)(int) = nullptr;
 void(__cdecl* PolyGridFXCollisionHandlerCB)(int, int, int*, int*, float, BYTE*, int) = nullptr;
@@ -49,6 +48,8 @@ int(__thiscall* ClientWeaponMgrUpdate)(int, const void*, const void*) = nullptr;
 void(__thiscall* ClientWeaponSetVisible)(int, bool, bool) = nullptr;
 int(__thiscall* GetWeaponContext)(int) = nullptr;
 int(__thiscall* GetCurrentAnimProp)(int, int, int) = nullptr;
+void(__thiscall* HUDWeaponListUpdate)(int) = nullptr;
+void(__thiscall* HUDWeaponSelect)(int, bool) = nullptr;
 
 // HighResolutionReflections
 bool(__thiscall* RenderTargetGroupFXCreateRenderTarget)(int, uint32_t) = nullptr;
@@ -117,6 +118,11 @@ float*(__thiscall* CalcFirePos)(int, float*, const float*, bool) = nullptr;
 void(__thiscall* GetTargetSocketPosRot)(int, float*, float*, int) = nullptr;
 void(__thiscall* HandleWeaponChanged)(int, int, int, bool) = nullptr;
 void(__cdecl* HeadBobNodeControl)(const void*, void*) = nullptr;
+
+// PlayerAnimationFixes
+void(__thiscall* AnimationUpdate)(int) = nullptr;
+bool(__thiscall* PlayerBodyMgrSetAnimProp)(int, int, int, int) = nullptr;
+void(__thiscall* SetWeaponModelAnimation)(int, const char*) = nullptr;
 
 // AutoResolution
 void(__cdecl* AutoDetectPerformanceSettings)() = nullptr;
@@ -193,7 +199,7 @@ void(__thiscall* SliderSetSliderPos)(int, int) = nullptr;
 // EnableCustomMaxWeaponCapacity & WeaponFixes & SavePersistentWorldState
 void(__thiscall* OnEnterWorld)(int) = nullptr;
 
-// CustomFOV & WeaponFixes
+// CustomFOV & WeaponFixes & PlayerAnimationFixes
 int(__cdecl* PlayerBodyMgrInstance)() = nullptr;
 
 // CustomFOV & UnifyWeaponCameraPosition
@@ -205,6 +211,9 @@ double(__thiscall* GetTimerAccumulatedS)(int) = nullptr;
 
 // SDLGamepadSupport & FixCameraPitchSnap & CustomFOV
 void(__thiscall* ApplyLocalRotationOffset)(int, float*) = nullptr;
+
+// HighFPSFixes & PlayerAnimationFixes
+void(__thiscall* UpdateOnGround)(int) = nullptr;
 
 // SDLGamepadSupport & ConsoleEnabled
 static int(__stdcall* HookedWindowProc)(HWND, UINT, WPARAM, LPARAM) = nullptr;

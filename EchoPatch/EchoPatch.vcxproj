@@ -152,6 +152,7 @@
     <ClInclude Include="..\src\Client\Fixes\FixWaterReflections.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixYear2038.cpp" />
     <ClInclude Include="..\src\Client\Fixes\HighFPSFixes.cpp" />
+    <ClInclude Include="..\src\Client\Fixes\PlayerAnimationFixes.cpp" />
     <ClInclude Include="..\src\Client\Fixes\WeaponFixes.cpp" />
     <ClInclude Include="..\src\Client\Graphics\EnablePersistentWorldState.cpp" />
     <ClInclude Include="..\src\Client\Graphics\HighResolutionReflections.cpp" />

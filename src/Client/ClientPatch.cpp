@@ -16,7 +16,6 @@ static void ApplyHighFPSFixesClientPatch()
 
     DWORD addr_SurfaceJumpImpulse = ScanModuleSignature(g_State.GameClient, "C7 44 24 1C 00 00 00 00 C7 44 24 10 00 00 00 00 EB", "SurfaceJumpImpulse");
     DWORD addr_HeightOffset = ScanModuleSignature(g_State.GameClient, "D9 E1 D9 54 24 1C D8 1D ?? ?? ?? ?? DF E0 F6 C4 41 0F 85", "HeightOffset");
-    DWORD addr_UpdateOnGround = ScanModuleSignature(g_State.GameClient, "83 EC 3C 53 55 56 57 8B F1", "UpdateOnGround");
     DWORD addr_UpdateWaveProp = ScanModuleSignature(g_State.GameClient, "D9 44 24 04 83 EC ?? D8 1D", "UpdateWaveProp");
     DWORD addr_UpdateNormalFriction = ScanModuleSignature(g_State.GameClient, "83 EC 3C 56 8B F1 8B 46 28 F6 C4 08 C7 44 24 34", "UpdateNormalFriction");
     DWORD addr_GetTimerElapsedS = ScanModuleSignature(g_State.GameClient, "04 51 8B C8 FF 52 3C 85 C0 5E", "GetTimerElapsedS");
@@ -37,7 +36,6 @@ static void ApplyHighFPSFixesClientPatch()
 
     if (addr_SurfaceJumpImpulse == 0 ||
         addr_HeightOffset == 0 ||
-        addr_UpdateOnGround == 0 ||
         addr_GetMaxRecentVelocityMag == 0 ||
         addr_UpdateNormalControlFlags == 0 ||
         addr_UpdateNormalFriction == 0 ||
@@ -65,7 +63,6 @@ static void ApplyHighFPSFixesClientPatch()
 	MemoryHelper::WriteMemory<uint16_t>(addr_HeightOffset + 0x11, 0xE990);
     HookHelper::ApplyHook((void*)addr_GetMaxRecentVelocityMag, &GetMaxRecentVelocityMag_Hook, (LPVOID*)&GetMaxRecentVelocityMag);
     HookHelper::ApplyHook((void*)addr_UpdateNormalControlFlags, &UpdateNormalControlFlags_Hook, (LPVOID*)&UpdateNormalControlFlags);
-    HookHelper::ApplyHook((void*)addr_UpdateOnGround, &UpdateOnGround_Hook, (LPVOID*)&UpdateOnGround);
     HookHelper::ApplyHook((void*)addr_UpdateWaveProp, &UpdateWaveProp_Hook, (LPVOID*)&UpdateWaveProp);
     HookHelper::ApplyHook((void*)addr_UpdateNormalFriction, &UpdateNormalFriction_Hook, (LPVOID*)&UpdateNormalFriction);
     HookHelper::ApplyHook((void*)(addr_GetTimerElapsedS - 0x20), &GetTimerElapsedS_Hook, (LPVOID*)&GetTimerElapsedS);
@@ -679,8 +676,9 @@ static void ApplyWeaponFixesClientPatch()
     DWORD addr_ClientWeaponMgrUpdate = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 4E 0C 85 C9 57 BF 01 00 00 00 74 ?? 8B 01 57 FF 90 ?? 00 00 00 50 6A 0E E8 ?? ?? ?? ?? 8B C8 E8", "ClientWeaponMgrUpdate");
     DWORD addr_ClientWeaponSetVisible = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 46 1C 85 C0 75 0E 8B 86 D4 00 00 00 85 C0 0F 84 ?? ?? ?? ?? 8A 86 23 02 00 00 84 C0 53 8B 5C 24 0C 88 9E 24 02 00 00", "ClientWeaponSetVisible");
     DWORD addr_PlaySelectAnimation = ScanModuleSignature(g_State.GameClient, "51 56 57 8B F1 E8 ?? ?? ?? ?? 8B F8 8A 87 ?? ?? 00 00 84 C0 0F 84 ?? ?? 00 00 8B CF E8 ?? ?? ?? ?? 6A 00 50 8B CF E8 ?? ?? ?? ?? 3D ?? ?? 00 00 74", "PlaySelectAnimation");
+    DWORD addr_HUDWeaponListUpdate = ScanModuleSignature(g_State.GameClient, "51 A1 ?? ?? ?? ?? 53 8B 58 1C 85 DB 55 8B E9 75 09 8B 0D ?? ?? ?? ?? 8B 59 28 39 9D E0 01 00 00", "HUDWeaponListUpdate");
 
-    if (addr_ClientWeaponMgrUpdate == 0 || addr_ClientWeaponSetVisible == 0 || addr_PlaySelectAnimation == 0)
+    if (addr_ClientWeaponMgrUpdate == 0 || addr_ClientWeaponSetVisible == 0 || addr_PlaySelectAnimation == 0 || addr_HUDWeaponListUpdate == 0)
         return;
 
     PlayerBodyMgrInstance = reinterpret_cast<decltype(PlayerBodyMgrInstance)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x6));
@@ -688,8 +686,10 @@ static void ApplyWeaponFixesClientPatch()
     GetCurrentAnimProp = reinterpret_cast<decltype(GetCurrentAnimProp)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x27));
     kAP_ACT_Select_Id = MemoryHelper::ReadMemory<int>(addr_PlaySelectAnimation + 0x2C);
     getAnimationPropertyOffset = MemoryHelper::ReadMemory<DWORD>(addr_ClientWeaponMgrUpdate + 0x15);
+    HUDWeaponSelect = reinterpret_cast<decltype(HUDWeaponSelect)>(MemoryHelper::ResolveRelativeAddress(addr_HUDWeaponListUpdate, 0x89));
     HookHelper::ApplyHook((void*)addr_ClientWeaponMgrUpdate, &ClientWeaponMgrUpdate_Hook, (LPVOID*)&ClientWeaponMgrUpdate);
     HookHelper::ApplyHook((void*)addr_ClientWeaponSetVisible, &ClientWeaponSetVisible_Hook, (LPVOID*)&ClientWeaponSetVisible);
+    HookHelper::ApplyHook((void*)addr_HUDWeaponListUpdate, &HUDWeaponListUpdate_Hook, (LPVOID*)&HUDWeaponListUpdate);
 }
 
 static void ApplyFixCameraPitchSnapClientPatch()
@@ -788,6 +788,40 @@ static void ApplyUnifyWeaponCameraPositionClientPatch()
 
 	// AddNodeControlFn of the torso node pushes HeadBobNodeControl
 	HookHelper::ApplyHook((void*)MemoryHelper::ReadMemory<DWORD>(addr_InitHeadBobNodeControl + 0x41), &HeadBobNodeControl_Hook, (LPVOID*)&HeadBobNodeControl);
+}
+
+static void ApplyPlayerAnimationFixesClientPatch()
+{
+	if (!PlayerAnimationFixes) return;
+
+	if (g_State.CurrentFEARGame == FEARMP) return;
+
+	DWORD addr_AnimationUpdate = ScanModuleSignature(g_State.GameClient, "55 8B EC 83 E4 F8 81 EC ?? ?? 00 00 53 55 56 57 8B F1 E8 ?? ?? ?? ?? 8D 8C 24 ?? ?? 00 00 E8 ?? ?? ?? ?? 8A 46 2C 84 C0", "AnimationUpdate");
+	DWORD addr_UpdateNormalMotion = ScanModuleSignature(g_State.GameClient, "83 EC 0C 56 8B F1 8B 0D ?? ?? ?? ?? 8D 54 24 04 52 8B 56 10", "UpdateNormalMotion");
+	DWORD addr_JumpFallAnimProp = ScanModuleSignature(g_State.GameClient, "84 C0 6A 01 75 04 6A ?? EB 02 6A ?? 6A ?? E8 ?? ?? ?? ?? 8B C8 E8", "JumpFallAnimProp");
+	DWORD addr_SetWeaponModelAnimation = ScanModuleSignature(g_State.GameClient, "53 8B 5C 24 08 85 DB 56 8B F1 0F 84 ?? ?? ?? ?? 80 3B 00 0F 84 ?? ?? ?? ?? 8B 46 1C 85 C0", "SetWeaponModelAnimation");
+
+	if (addr_AnimationUpdate == 0 || addr_UpdateNormalMotion == 0 || addr_JumpFallAnimProp == 0 || addr_SetWeaponModelAnimation == 0)
+		return;
+
+	PlayerBodyMgrInstance = reinterpret_cast<decltype(PlayerBodyMgrInstance)>(MemoryHelper::ResolveRelativeAddress(addr_JumpFallAnimProp, 0xF));
+	PlayerBodyMgrSetAnimProp = reinterpret_cast<decltype(PlayerBodyMgrSetAnimProp)>(MemoryHelper::ResolveRelativeAddress(addr_JumpFallAnimProp, 0x16));
+	kAP_MOV_Fall_Id = MemoryHelper::ReadMemory<uint8_t>(addr_JumpFallAnimProp + 0x7);
+
+	// Return of its call of 'UpdateOnGround', Perseus Mandate checks one more value before it
+	normalMotionOnGroundReturn = addr_UpdateNormalMotion + (g_State.CurrentFEARGame == FEARXP2 ? 0x71 : 0x61);
+	HookHelper::ApplyHook((void*)addr_AnimationUpdate, &AnimationUpdate_Hook, (LPVOID*)&AnimationUpdate);
+	HookHelper::ApplyHook((void*)addr_SetWeaponModelAnimation, &SetWeaponModelAnimation_Hook, (LPVOID*)&SetWeaponModelAnimation);
+
+	// The expansions start a slide kick only up to 0.8 rad down, below it the weapon melee plays until crouching eases the view up
+	if (!g_State.IsExpansion()) return;
+
+	DWORD addr_SlideKickPitch = ScanModuleSignature(g_State.GameClient, "F6 C4 41 75 02 32 DB 6A 0E E8", "SlideKickPitch");
+
+	if (addr_SlideKickPitch == 0)
+		return;
+
+	MemoryHelper::WriteMemory<uint8_t>(addr_SlideKickPitch + 0x3, 0xEB);
 }
 
 static void ApplyConsoleClientPatch()
@@ -988,6 +1022,18 @@ static void ApplyClientPatchSet5()
 	}
 }
 
+static void ApplyClientPatchSet6()
+{
+	if (!HighFPSFixes && !PlayerAnimationFixes) return;
+
+	DWORD addr_UpdateOnGround = ScanModuleSignature(g_State.GameClient, "83 EC 3C 53 55 56 57 8B F1", "UpdateOnGround");
+
+	if (addr_UpdateOnGround != 0)
+	{
+		HookHelper::ApplyHook((void*)addr_UpdateOnGround, &UpdateOnGround_Hook, (LPVOID*)&UpdateOnGround);
+	}
+}
+
 
 void ApplyClientPatch()
 {
@@ -1015,6 +1061,7 @@ void ApplyClientPatch()
 	ApplyFixCameraPitchSnapClientPatch();
 	ApplyCustomFOVClientPatch();
 	ApplyUnifyWeaponCameraPositionClientPatch();
+	ApplyPlayerAnimationFixesClientPatch();
 	ApplyConsoleClientPatch();
 	ApplyConsoleDebugToolsClientPatch();
 	ApplyClientFXHook();
@@ -1025,5 +1072,6 @@ void ApplyClientPatch()
 	ApplyClientPatchSet3();
 	ApplyClientPatchSet4();
 	ApplyClientPatchSet5();
+	ApplyClientPatchSet6();
 	HookHelper::EndBatch();
 }

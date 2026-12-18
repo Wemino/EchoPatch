@@ -119,6 +119,9 @@
     <ClInclude Include="..\src\Client\Fixes\HighFPSFixes.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Client\Fixes\PlayerAnimationFixes.cpp">
+      <Filter>Client\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\WeaponFixes.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>

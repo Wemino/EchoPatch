@@ -345,3 +345,33 @@ static void __fastcall ClientWeaponSetVisible_Hook(int thisPtr, int, bool bVis, 
 
 	ClientWeaponSetVisible(thisPtr, bVis, bShadow);
 }
+
+// 'Update' resizes only the icons of the new and previous weapon, loading a save changes the slots
+static void __fastcall HUDWeaponListUpdate_Hook(int thisPtr, int)
+{
+	HUDWeaponListUpdate(thisPtr);
+
+	// CHUDInventoryList::m_Items, CHUDWeaponList::m_hSelectedWeapon
+	int* itemsBegin = *(int**)(thisPtr + 0x1C4);
+	int* itemsEnd = *(int**)(thisPtr + 0x1C8);
+	int selectedWeapon = *(int*)(thisPtr + 0x1E0);
+	bool isChanged = false;
+
+	for (int* item = itemsBegin; item < itemsEnd; item++)
+	{
+		// CHUDWeapon::m_hWeapon, CHUDWeapon::m_bSelected
+		int weapon = *(int*)(*item + 0x1D0);
+		bool isCurrent = weapon == selectedWeapon;
+		if (weapon && *(bool*)(*item + 0x294) != isCurrent)
+		{
+			HUDWeaponSelect(*item, isCurrent);
+			isChanged = true;
+		}
+	}
+
+	if (isChanged)
+	{
+		// CHUDWeaponList::UpdatePos
+		EngineInterface::CallOffset<void>(thisPtr, 0x6C);
+	}
+}

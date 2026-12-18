@@ -58,6 +58,7 @@
 #include "ClientFX/ClientFXPatch.cpp"
 
 #include "Client/Client.cpp"
+#include "Client/Fixes/PlayerAnimationFixes.cpp"
 #include "Client/Fixes/HighFPSFixes.cpp"
 #include "Client/Fixes/FixKeyboardInputLanguage.cpp"
 #include "Client/Fixes/WeaponFixes.cpp"
