@@ -27,6 +27,8 @@ static void ReadConfig()
     FixKeyboardInputLanguage = IniHelper::ReadInteger("Fixes", "FixKeyboardInputLanguage", 1) == 1;
     WeaponFixes = IniHelper::ReadInteger("Fixes", "WeaponFixes", 1) == 1;
     PlayerAnimationFixes = IniHelper::ReadInteger("Fixes", "PlayerAnimationFixes", 1) == 1;
+    EffectFixes = IniHelper::ReadInteger("Fixes", "EffectFixes", 1) == 1;
+    AIFixes = IniHelper::ReadInteger("Fixes", "AIFixes", 1) == 1;
     FixSoundWrapperLoading = IniHelper::ReadInteger("Fixes", "FixSoundWrapperLoading", 1) == 1;
     FixHWMixing = IniHelper::ReadInteger("Fixes", "FixHWMixing", 1) == 1;
     FixScriptedAnimationCrash = IniHelper::ReadInteger("Fixes", "FixScriptedAnimationCrash", 1) == 1;

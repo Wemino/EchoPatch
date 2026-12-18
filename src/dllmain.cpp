@@ -48,6 +48,8 @@
 #include "Server/Fixes/HighFPSFixes.cpp"
 #include "Server/Fixes/FixWaterReflections.cpp"
 #include "Server/Fixes/FixDoorCollision.cpp"
+#include "Server/Fixes/AIFixes.cpp"
+#include "Server/Fixes/WeaponFixes.cpp"
 #include "Server/Controller/Controller.cpp"
 #include "Server/Console/DebugLines.cpp"
 #include "Server/ServerPatch.cpp"
@@ -55,6 +57,7 @@
 #include "ClientFX/Fixes/HighFPSFixes.cpp"
 #include "ClientFX/Controller/Controller.cpp"
 #include "ClientFX/Fixes/FixTranslucentRenderingFX.cpp"
+#include "ClientFX/Fixes/EffectFixes.cpp"
 #include "ClientFX/ClientFXPatch.cpp"
 
 #include "Client/Client.cpp"

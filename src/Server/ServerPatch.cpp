@@ -14,6 +14,8 @@ void ApplyServerPatch()
     ApplyHighFPSFixesServerPatch();
     ApplyFixWaterReflectionsServerPatch();
     ApplyFixDoorCollisionServerPatch();
+    ApplyAIFixesServerPatch();
+    ApplyWeaponFixesServerPatch();
     ApplyControllerServerPatch();
     ApplyConsoleDebugLinesServerPatch();
     HookHelper::EndBatch();

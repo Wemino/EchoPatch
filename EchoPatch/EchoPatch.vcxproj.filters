@@ -152,6 +152,9 @@
     <ClInclude Include="..\src\ClientFX\Controller\Controller.cpp">
       <Filter>ClientFX\Controller</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\ClientFX\Fixes\EffectFixes.cpp">
+      <Filter>ClientFX\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\ClientFX\Fixes\FixTranslucentRenderingFX.cpp">
       <Filter>ClientFX\Fixes</Filter>
     </ClInclude>
@@ -320,6 +323,9 @@
     <ClInclude Include="..\src\Server\Extra\UncapDismemberment.cpp">
       <Filter>Server\Extra</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Server\Fixes\AIFixes.cpp">
+      <Filter>Server\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Server\Fixes\FixDoorCollision.cpp">
       <Filter>Server\Fixes</Filter>
     </ClInclude>
@@ -327,6 +333,9 @@
       <Filter>Server\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Server\Fixes\HighFPSFixes.cpp">
+      <Filter>Server\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Server\Fixes\WeaponFixes.cpp">
       <Filter>Server\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Server\Graphics\EnablePersistentWorldState.cpp">
