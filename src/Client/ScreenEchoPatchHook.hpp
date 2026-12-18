@@ -34,9 +34,6 @@ namespace ScreenEchoPatchHook
     // CBaseScreen virtual functions
     static constexpr int SCREEN_VTABLE_SIZE = 34;
 
-    // FovY and FovYWidescreen of the game
-    static constexpr float DEFAULT_FOV = 70.0f;
-
     // Multiplied by MouseAimMultiplier
     static constexpr float MOUSE_AIM_SENSITIVITY = 0.25f;
 
@@ -171,7 +168,7 @@ namespace ScreenEchoPatchHook
         { CUSTOM_SCREEN_GRAPHICS, "Graphics",   "SavePersistentWorldState",      "IDS_HELP_SAVE_PERSISTENT_WORLD",       true,  L"Save Persistent World" },
 
         // Display
-        { CUSTOM_SCREEN_DISPLAY,  "Display",    "CustomFOV",                     "IDS_HELP_FIELD_OF_VIEW",               false, nullptr, false, "IDS_FIELD_OF_VIEW",          1,   70,  130, 1,  &CustomFOVText },
+        { CUSTOM_SCREEN_DISPLAY,  "Display",    "CustomFOV",                     "IDS_HELP_FIELD_OF_VIEW",               false, nullptr, false, "IDS_FIELD_OF_VIEW",          1,   70,  static_cast<int>(MAX_CUSTOM_FOV), 1,  &CustomFOVText },
         { CUSTOM_SCREEN_DISPLAY,  "Display",    "HUDScaling",                    "IDS_HELP_HUD_SCALING",                 false, L"HUD Scaling" },
         { CUSTOM_SCREEN_DISPLAY,  "Display",    "HUDCustomScalingFactor",        "IDS_HELP_HUD_SIZE",                    false, nullptr, false, "IDS_HUD_SIZE",               100, 50,  200, 5,  &HUDSizeText },
         { CUSTOM_SCREEN_DISPLAY,  "Display",    "SmallTextCustomScalingFactor",  "IDS_HELP_SMALL_TEXT_SIZE",             false, nullptr, false, "IDS_SMALL_TEXT_SIZE",        100, 50,  200, 5,  &MultiplierText },
@@ -614,7 +611,8 @@ namespace ScreenEchoPatchHook
         float fovY = (fov != 0.0f) ? fov : DEFAULT_FOV;
         SetConsoleVariableFloat("FovY", fovY);
         SetConsoleVariableFloat("FovYWidescreen", fovY);
-        SetConsoleVariableFloat("CameraAttachedOffsetZ", (fov != 0.0f) ? GetCameraOffset(fov) : 0.0f);
+        SetConsoleVariableFloat("CameraAttachedOffsetZ", 0.0f);
+        SetConsoleVariableFloat("NearZ", GetNearZ(DEFAULT_NEAR_Z));
     }
 
     static void ApplyHUDScaling()

@@ -37,6 +37,7 @@ static void ReadConfig()
     FixHardwareCursor = IniHelper::ReadInteger("Fixes", "FixHardwareCursor", 1) == 1;
     FixYear2038 = IniHelper::ReadInteger("Fixes", "FixYear2038", 1) == 1;
     CacheShaderValidation = IniHelper::ReadInteger("Fixes", "CacheShaderValidation", 1) == 1;
+    FixCameraPitchSnap = IniHelper::ReadInteger("Fixes", "FixCameraPitchSnap", 1) == 1;
     ReduceTextureMemory = IniHelper::ReadInteger("Fixes", "ReduceTextureMemory", 0) == 1;
     CheckLAAPatch = IniHelper::ReadInteger("Fixes", "CheckLAAPatch", 1);
 
@@ -55,7 +56,8 @@ static void ReadConfig()
     EnableDX12 = IniHelper::ReadInteger("Graphics", "EnableDX12", 0) == 1;
 
     // Display
-    CustomFOV = IniHelper::ReadFloat("Display", "CustomFOV", 0.0f);
+    CustomFOV = std::clamp(IniHelper::ReadFloat("Display", "CustomFOV", 0.0f), 0.0f, MAX_CUSTOM_FOV);
+    UnifyWeaponCameraPosition = IniHelper::ReadInteger("Display", "UnifyWeaponCameraPosition", 1) == 1;
     HUDScaling = IniHelper::ReadInteger("Display", "HUDScaling", 1) == 1;
     HUDCustomScalingFactor = IniHelper::ReadFloat("Display", "HUDCustomScalingFactor", 1.0f);
     SmallTextCustomScalingFactor = IniHelper::ReadFloat("Display", "SmallTextCustomScalingFactor", 1.4f);
@@ -346,6 +348,7 @@ static void Init()
 
     // Display
     ApplyAutoResolution();
+    ApplyCustomFOV();
 
     // Graphics
     ApplySSAAScale();

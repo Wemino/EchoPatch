@@ -90,8 +90,11 @@ namespace EngineInterface
     constexpr DWORD Database_GetRecordName = 0x4C;
 
     // Model
+    constexpr DWORD Model_GetSocket = 0x04;
+    constexpr DWORD Model_GetSocketTransform = 0x08;
     constexpr DWORD Model_GetNode = 0x2C;
     constexpr DWORD Model_GetNodeName = 0x30;
+    constexpr DWORD Model_GetNodeTransform = 0x34;
 
     // Physics
     constexpr DWORD Physics_IsWorldObject = 0x04;
@@ -148,6 +151,15 @@ namespace EngineInterface
                 w * other.z + x * other.y - y * other.x + z * other.w,
                 w * other.w - x * other.x - y * other.y - z * other.z
             };
+        }
+
+        Rotation Conjugate() const { return { -x, -y, -z, w }; }
+        float Dot(const Rotation& other) const { return x * other.x + y * other.y + z * other.z + w * other.w; }
+
+        Rotation Normalized() const
+        {
+            float length = sqrtf(Dot(*this));
+            return length > 0.0f ? Rotation{ x / length, y / length, z / length, w / length } : Rotation{};
         }
 
         Vector3 Rotate(const Vector3& v) const

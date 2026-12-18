@@ -6,7 +6,10 @@
 
 int(__stdcall* SetConsoleVariableFloat)(const char*, float) = nullptr;
 
-float GetCameraOffset(float fov)
+// The arms and the weapon of CustomFOV are drawn nearer to the camera
+static constexpr float CUSTOM_FOV_NEAR_Z = 1.5f;
+
+static float GetCameraOffset(float fov)
 {
     constexpr float data[][2] = 
     {
@@ -29,6 +32,11 @@ float GetCameraOffset(float fov)
 
     float t = (fov - data[i][0]) / (data[i + 1][0] - data[i][0]);
     return data[i][1] + t * (data[i + 1][1] - data[i][1]);
+}
+
+static float GetNearZ(float nearZ)
+{
+    return CustomFOV > DEFAULT_FOV && g_State.isWeaponInHand ? std::min(nearZ, CUSTOM_FOV_NEAR_Z) : nearZ;
 }
 
 static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float fValue)
@@ -117,7 +125,7 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
             }
             else if (CustomFOV != 0.0f && varHash == HashHelper::CVarHashes::CameraAttachedOffsetZ)
             {
-                fValue = GetCameraOffset(CustomFOV);
+                fValue = g_State.CurrentFEARGame == FEARMP ? GetCameraOffset(CustomFOV) : 0.0f;
             }
             break;
         }
@@ -130,6 +138,18 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
             if (varHash == HashHelper::CVarHashes::FovY || varHash == HashHelper::CVarHashes::FovYWidescreen)
             {
                 fValue = CustomFOV;
+            }
+            break;
+        }
+
+        case 'N':  // NearZ
+        {
+            if (CustomFOV == 0.0f && !EchoPatchMenu) break;
+
+            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
+            if (varHash == HashHelper::CVarHashes::NearZ)
+            {
+                fValue = GetNearZ(fValue);
             }
             break;
         }

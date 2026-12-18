@@ -20,3 +20,10 @@ void SetPersistentDecalWorldModel(int decal);
 
 // Used by the controller when the button prompts change
 void RefreshButtonGlyphs();
+
+// Used by the CustomFOV render hooks
+extern int(__cdecl* PlayerBodyMgrInstance)();
+extern int(__thiscall* GetCurrentClientWeapon)(int);
+extern void(__thiscall* ClientFXMgrEnumerateObjects)(int, void(__cdecl*)(int, DWORD, void*), void*);
+extern bool(__thiscall* PlayerBodyMgrIsLocked)(int, int, int);
+bool IsWeaponSwitchHidden();

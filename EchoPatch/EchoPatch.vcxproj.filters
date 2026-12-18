@@ -89,7 +89,13 @@
     <ClInclude Include="..\src\Client\Display\AutoResolution.cpp">
       <Filter>Client\Display</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Client\Display\CustomFOV.cpp">
+      <Filter>Client\Display</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Client\Display\HUDScaling.cpp">
+      <Filter>Client\Display</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Display\UnifyWeaponCameraPosition.cpp">
       <Filter>Client\Display</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Extra\DisableHipFireAccuracyPenalty.cpp">
@@ -97,6 +103,9 @@
     </ClInclude>
     <ClInclude Include="..\src\Client\Extra\EnableCustomMaxWeaponCapacity.cpp">
       <Filter>Client\Extra</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp">
+      <Filter>Client\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\FixKeyboardInputLanguage.cpp">
       <Filter>Client\Fixes</Filter>
@@ -171,6 +180,9 @@
       <Filter>Engine\Console</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Display\AutoResolution.cpp">
+      <Filter>Engine\Display</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Display\CustomFOV.cpp">
       <Filter>Engine\Display</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Display\FixWindow.cpp">
@@ -357,6 +369,9 @@
       <Filter>Shaders</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Shaders\refract_thick_fxo.hpp">
+      <Filter>Shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Shaders\rigidshadowvolume_fxo.hpp">
       <Filter>Shaders</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Shaders\screeneffect_bleach_fxo.hpp">

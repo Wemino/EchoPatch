@@ -291,31 +291,6 @@ static void __fastcall UpdatePlayerMovement_Hook(int thisPtr, int)
 	updateGyroCamera = false;
 }
 
-static void __fastcall ApplyLocalRotationOffset_Hook(int thisPtr, int, float* vPYROffset)
-{
-	// Input lock of the bind manager
-	bool isInputEnabled = bindMgr == 0 || *(bool*)(bindMgr + 0x4C);
-
-	if (updateGyroCamera && isInputEnabled && g_Controller.isConnected && IsGyroEnabled() && !g_State.isConsoleOpen)
-	{
-		bool shouldApplyGyro = (GyroAimingMode == 0) 
-			|| (GyroAimingMode == 1 && isAiming) 
-			|| (GyroAimingMode == 2 && !isAiming);
-
-		if (shouldApplyGyro)
-		{
-			float gyroYaw = 0.0f;
-			float gyroPitch = 0.0f;
-
-			GetProcessedGyroDelta(gyroYaw, gyroPitch);
-			vPYROffset[0] += gyroPitch;
-			vPYROffset[1] += gyroYaw;
-		}
-	}
-
-	ApplyLocalRotationOffset(thisPtr, vPYROffset);
-}
-
 static void __fastcall BeginAim_Hook(BYTE* thisPtr, int)
 {
 	BeginAim(thisPtr);
@@ -1107,4 +1082,36 @@ static bool __stdcall DEditLoadModule_Hook(const char* pszProjectPath)
 	}
 
 	return res;
+}
+
+// ====================================================
+//  SDLGamepadSupport & FixCameraPitchSnap & CustomFOV
+// ====================================================
+
+static void __fastcall ApplyLocalRotationOffset_Hook(int thisPtr, int, float* vPYROffset)
+{
+	// Input lock of the bind manager
+	bool isInputEnabled = bindMgr == 0 || *(bool*)(bindMgr + 0x4C);
+
+	if (SDLGamepadSupport && updateGyroCamera && isInputEnabled && g_Controller.isConnected && IsGyroEnabled() && !g_State.isConsoleOpen)
+	{
+		bool shouldApplyGyro = (GyroAimingMode == 0) 
+			|| (GyroAimingMode == 1 && isAiming) 
+			|| (GyroAimingMode == 2 && !isAiming);
+
+		if (shouldApplyGyro)
+		{
+			float gyroYaw = 0.0f;
+			float gyroPitch = 0.0f;
+
+			GetProcessedGyroDelta(gyroYaw, gyroPitch);
+			vPYROffset[0] += gyroPitch;
+			vPYROffset[1] += gyroYaw;
+		}
+	}
+
+	if (ClampLocalRotation(thisPtr, vPYROffset))
+		return;
+
+	ApplyLocalRotationOffset(thisPtr, vPYROffset);
 }

@@ -300,14 +300,12 @@ static void ApplyControllerClientPatch()
     g_State.screenPerformanceGPU = MemoryHelper::ReadMemory<uint8_t>(addr_PerformanceScreenId + 0x25);
 
 	// Gyro
-	DWORD addr_ApplyLocalRotationOffset = ScanModuleSignature(g_State.GameClient, "DA E9 DF E0 F6 C4 44 7A 24 D9 ?? 04 D9", "ApplyLocalRotationOffset", 2);
 	DWORD addr_UpdatePlayerMovement = ScanModuleSignature(g_State.GameClient, "83 EC 0C 56 8B F1 E8 ?? ?? ?? ?? 8A 88 9E 05 00 00", "UpdatePlayerMovement");
 	DWORD addr_BeginAim = ScanModuleSignature(g_State.GameClient, "A1 ?? ?? ?? ?? 56 8B F1 8B 48 28 8B 81 5C 01 00 00", "BeginAim");
 	DWORD addr_EndAim = ScanModuleSignature(g_State.GameClient, "A1 ?? ?? ?? ?? 56 8B F1 8B 88 F4 05 00 00 85 C9", "EndAim");
 
-	if (addr_ApplyLocalRotationOffset != 0 && addr_UpdatePlayerMovement != 0 && addr_BeginAim != 0 && addr_EndAim != 0)
+	if (addr_UpdatePlayerMovement != 0 && addr_BeginAim != 0 && addr_EndAim != 0)
 	{
-		HookHelper::ApplyHook((void*)addr_ApplyLocalRotationOffset, &ApplyLocalRotationOffset_Hook, (LPVOID*)&ApplyLocalRotationOffset);
 		HookHelper::ApplyHook((void*)addr_UpdatePlayerMovement, &UpdatePlayerMovement_Hook, (LPVOID*)&UpdatePlayerMovement);
 		HookHelper::ApplyHook((void*)addr_BeginAim, &BeginAim_Hook, (LPVOID*)&BeginAim);
 		HookHelper::ApplyHook((void*)addr_EndAim, &EndAim_Hook, (LPVOID*)&EndAim);
@@ -675,6 +673,121 @@ static void ApplyWeaponFixesClientPatch()
     HookHelper::ApplyHook((void*)addr_CanFireWeapon, &CanFireWeapon_Hook, (LPVOID*)&CanFireWeapon);
 	AnimationClearLock = reinterpret_cast<decltype(AnimationClearLock)>(addr_AnimationClearLock);
     g_State.kAP_ACT_Fire_Id = MemoryHelper::ReadMemory<int>(addr_kAP_ACT_Fire_Id + 0x7);
+
+    if (g_State.CurrentFEARGame == FEARMP) return;
+
+    DWORD addr_ClientWeaponMgrUpdate = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 4E 0C 85 C9 57 BF 01 00 00 00 74 ?? 8B 01 57 FF 90 ?? 00 00 00 50 6A 0E E8 ?? ?? ?? ?? 8B C8 E8", "ClientWeaponMgrUpdate");
+    DWORD addr_ClientWeaponSetVisible = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 46 1C 85 C0 75 0E 8B 86 D4 00 00 00 85 C0 0F 84 ?? ?? ?? ?? 8A 86 23 02 00 00 84 C0 53 8B 5C 24 0C 88 9E 24 02 00 00", "ClientWeaponSetVisible");
+    DWORD addr_PlaySelectAnimation = ScanModuleSignature(g_State.GameClient, "51 56 57 8B F1 E8 ?? ?? ?? ?? 8B F8 8A 87 ?? ?? 00 00 84 C0 0F 84 ?? ?? 00 00 8B CF E8 ?? ?? ?? ?? 6A 00 50 8B CF E8 ?? ?? ?? ?? 3D ?? ?? 00 00 74", "PlaySelectAnimation");
+
+    if (addr_ClientWeaponMgrUpdate == 0 || addr_ClientWeaponSetVisible == 0 || addr_PlaySelectAnimation == 0)
+        return;
+
+    PlayerBodyMgrInstance = reinterpret_cast<decltype(PlayerBodyMgrInstance)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x6));
+    GetWeaponContext = reinterpret_cast<decltype(GetWeaponContext)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x1D));
+    GetCurrentAnimProp = reinterpret_cast<decltype(GetCurrentAnimProp)>(MemoryHelper::ResolveRelativeAddress(addr_PlaySelectAnimation, 0x27));
+    kAP_ACT_Select_Id = MemoryHelper::ReadMemory<int>(addr_PlaySelectAnimation + 0x2C);
+    getAnimationPropertyOffset = MemoryHelper::ReadMemory<DWORD>(addr_ClientWeaponMgrUpdate + 0x15);
+    HookHelper::ApplyHook((void*)addr_ClientWeaponMgrUpdate, &ClientWeaponMgrUpdate_Hook, (LPVOID*)&ClientWeaponMgrUpdate);
+    HookHelper::ApplyHook((void*)addr_ClientWeaponSetVisible, &ClientWeaponSetVisible_Hook, (LPVOID*)&ClientWeaponSetVisible);
+}
+
+static void ApplyFixCameraPitchSnapClientPatch()
+{
+	if (!FixCameraPitchSnap && CustomFOV == 0.0f && !EchoPatchMenu) return;
+
+	DWORD addr_ClampPitch = ScanModuleSignature(g_State.GameClient, "8B ?? 24 3C 8B ?? 24 40 8B ?? 24 08 ?? ?? ?? E8 ?? ?? ?? ?? D9 5C 24 14", "ClampPitch");
+	DWORD addr_ApplyLocalRotationOffset = ScanModuleSignature(g_State.GameClient, "DA E9 DF E0 F6 C4 44 7A 24 D9 ?? 04 D9", "ApplyLocalRotationOffset", 2);
+	DWORD addr_SmoothPitchTimer = ScanModuleSignature(g_State.GameClient, "8D B5 C0 01 00 00 0F 84 ?? ?? ?? ?? 8A 46 18 84 C0 74 05 DD 46 10 EB 08 8D 4E 1C E8", "SmoothPitchTimer");
+	DWORD addr_TimerIsTimedOut = ScanModuleSignature(g_State.GameClient, "8D BE 58 04 00 00 8B CF E8 ?? ?? ?? ?? 84 C0 74 18 C6 86 80 04 00 00 00", "TimerIsTimedOut");
+
+	if (addr_ClampPitch == 0 ||
+		addr_ApplyLocalRotationOffset == 0 ||
+		addr_SmoothPitchTimer == 0 ||
+		addr_TimerIsTimedOut == 0) {
+		return;
+	}
+
+	TimerIsTimedOut = reinterpret_cast<decltype(TimerIsTimedOut)>(MemoryHelper::ResolveRelativeAddress(addr_TimerIsTimedOut, 0x9));
+	GetTimerAccumulatedS = reinterpret_cast<decltype(GetTimerAccumulatedS)>(MemoryHelper::ResolveRelativeAddress(addr_SmoothPitchTimer, 0x1C));
+	CalcLocalRotationOffset = reinterpret_cast<decltype(CalcLocalRotationOffset)>(MemoryHelper::ResolveRelativeAddress(addr_ApplyLocalRotationOffset, 0x89));
+	MemoryHelper::MakeCALL(addr_ClampPitch + 0xF, reinterpret_cast<uintptr_t>(&ClampPitch_Hook));
+}
+
+static void ApplyCustomFOVClientPatch()
+{
+	if (CustomFOV == 0.0f && !EchoPatchMenu && !WeaponFixes) return;
+
+	if (!SetObjectTransforms) return;
+
+	DWORD addr_InitHeadBobNodeControl = ScanModuleSignature(g_State.GameClient, "51 56 57 8B F1 E8 ?? ?? ?? ?? 8B 78 10 85 FF 74 49 8B 0D", "InitHeadBobNodeControl");
+	DWORD addr_UpdateWeaponModel = ScanModuleSignature(g_State.GameClient, "83 EC 44 56 8B F1 57 8B 7E 08 85 FF 0F 84 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 53 E8", "UpdateWeaponModel");
+	DWORD addr_ClientFXMgrEnumerateObjects = ScanModuleSignature(g_State.GameClient, "51 8B 44 24 08 85 C0 74 48 53 8B 59 24 83 C1 20 3B D9 89 4C 24 04 74 38 55 8B 6C 24 14 56 57 90 8B 43 08 8B 70 08", "ClientFXMgrEnumerateObjects");
+	DWORD addr_SimulationFXMgr = ScanModuleSignature(g_State.GameClient, "0F 84 86 00 00 00 8B 0D ?? ?? ?? ?? 50 81 C1 ?? ?? ?? ?? E8 ?? ?? ?? ?? EB 72", "SimulationFXMgr");
+	DWORD addr_UpdateRotation = ScanModuleSignature(g_State.GameClient, "83 EC 54 A1 ?? ?? ?? ?? 8B 40 28 55 56 8B F1 57 8D 48 1C 51", "UpdateRotation");
+	DWORD addr_WorldRender = ScanModuleSignature(g_State.GameClient, "FF 50 ?? A1 ?? ?? ?? ?? 83 C4 0C 8D 4C 24 ?? 51 8D 54 24 ?? 40 52 8B CD A3", "WorldRender");
+	DWORD addr_SlideKick = ScanModuleSignature(g_State.GameClient, "68 ?? ?? 00 00 6A ?? E8 ?? ?? ?? ?? 8B C8 E8 ?? ?? ?? ?? 8A D8 8A 44 24 ?? 84 C0 74 ?? 84 DB 75 ?? 8A 86 ?? ?? 00 00 84 C0", "SlideKick");
+	DWORD addr_GetBreachTransform = ScanModuleSignature(g_State.GameClient, "8A 81 ?? ?? 00 00 84 C0 74 0B 81 C1 ?? 00 00 00 E9 ?? ?? ?? ?? 83 C1 10 E9", "GetBreachTransform");
+	DWORD addr_CalcFirePos = ScanModuleSignature(g_State.GameClient, "83 EC 1C 8B 44 24 24 56 8B F1 8B 08 8B 50 04 8B 40 08 89 44 24 0C 8A 86 ?? ?? 00 00 84 C0 89 4C 24 04 89 54 24 08 74", "CalcFirePos");
+
+	if (addr_InitHeadBobNodeControl == 0 ||
+		addr_UpdateWeaponModel == 0 ||
+		addr_ClientFXMgrEnumerateObjects == 0 ||
+		addr_SimulationFXMgr == 0 ||
+		addr_UpdateRotation == 0 ||
+		addr_WorldRender == 0 ||
+		addr_SlideKick == 0 ||
+		addr_GetBreachTransform == 0 ||
+		addr_CalcFirePos == 0) {
+		return;
+	}
+
+	PlayerBodyMgrInstance = reinterpret_cast<decltype(PlayerBodyMgrInstance)>(MemoryHelper::ResolveRelativeAddress(addr_InitHeadBobNodeControl, 0x6));
+	GetCurrentClientWeapon = reinterpret_cast<decltype(GetCurrentClientWeapon)>(MemoryHelper::ResolveRelativeAddress(addr_UpdateWeaponModel, 0x1A));
+	ClientFXMgrEnumerateObjects = reinterpret_cast<decltype(ClientFXMgrEnumerateObjects)>(addr_ClientFXMgrEnumerateObjects);
+	PlayerBodyMgrIsLocked = reinterpret_cast<decltype(PlayerBodyMgrIsLocked)>(MemoryHelper::ResolveRelativeAddress(addr_SlideKick, 0xF));
+	g_State.clientWeaponMgrAddr = MemoryHelper::ReadMemory<DWORD>(addr_UpdateWeaponModel + 0x14);
+	g_State.playerMgrAddr = MemoryHelper::ReadMemory<DWORD>(addr_UpdateRotation + 0x4);
+	simulationFXMgr = MemoryHelper::ReadMemory<int>(MemoryHelper::ReadMemory<int>(addr_SimulationFXMgr + 0x8)) + MemoryHelper::ReadMemory<int>(addr_SimulationFXMgr + 0xF);
+	slideKickProp = MemoryHelper::ReadMemory<int>(addr_SlideKick + 0x1);
+	slideKickGroup = MemoryHelper::ReadMemory<uint8_t>(addr_SlideKick + 0x6);
+	localClientFiredOffset = MemoryHelper::ReadMemory<DWORD>(addr_CalcFirePos + 0x18);
+
+	renderCountAddr = MemoryHelper::ReadMemory<DWORD>(addr_WorldRender + 0x4);
+
+	if (CustomFOV == 0.0f && !EchoPatchMenu) return;
+
+	HookHelper::ApplyHook((void*)addr_GetBreachTransform, &GetBreachTransform_Hook, (LPVOID*)&GetBreachTransform);
+	HookHelper::ApplyHook((void*)addr_CalcFirePos, &CalcFirePos_Hook, (LPVOID*)&CalcFirePos);
+}
+
+static void ApplyUnifyWeaponCameraPositionClientPatch()
+{
+	if (!UnifyWeaponCameraPosition) return;
+
+	if (g_State.CurrentFEARGame == FEARMP) return;
+
+	DWORD addr_GetTargetSocketPosRot = ScanModuleSignature(g_State.GameClient, "83 EC 40 A1 ?? ?? ?? ?? 56 57 8B F9 C7 44 24 08 FF FF FF FF 83 78 30 01 75 0A 8B B7 E8 00 00 00 85 F6 75 ?? 83 BF 14 01 00 00 05", "GetTargetSocketPosRot");
+	DWORD addr_HandleWeaponChanged = ScanModuleSignature(g_State.GameClient, "51 53 56 57 8B F9 E8 ?? ?? ?? ?? 8B C8 E8 ?? ?? ?? ?? 33 DB 88 5F ?? 8B 0D ?? ?? ?? ?? 8B 01 68 00 00 01 00 FF 50 10", "HandleWeaponChanged");
+	DWORD addr_InitHeadBobNodeControl = ScanModuleSignature(g_State.GameClient, "51 56 57 8B F1 E8 ?? ?? ?? ?? 8B 78 10 85 FF 74 49 8B 0D", "InitHeadBobNodeControl");
+	DWORD addr_UpdateWeaponModel = ScanModuleSignature(g_State.GameClient, "83 EC 44 56 8B F1 57 8B 7E 08 85 FF 0F 84 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 53 E8", "UpdateWeaponModel");
+
+	if (addr_GetTargetSocketPosRot == 0 ||
+		addr_HandleWeaponChanged == 0 ||
+		addr_InitHeadBobNodeControl == 0 ||
+		addr_UpdateWeaponModel == 0) {
+		return;
+	}
+
+	GetCurrentClientWeapon = reinterpret_cast<decltype(GetCurrentClientWeapon)>(MemoryHelper::ResolveRelativeAddress(addr_UpdateWeaponModel, 0x1A));
+	g_State.clientWeaponMgrAddr = MemoryHelper::ReadMemory<DWORD>(addr_UpdateWeaponModel + 0x14);
+	g_State.playerMgrAddr = MemoryHelper::ReadMemory<DWORD>(addr_GetTargetSocketPosRot + 0x4);
+	weaponCameraLTDatabaseAddr = MemoryHelper::ReadMemory<DWORD>(addr_HandleWeaponChanged + 0x61);
+	HookHelper::ApplyHook((void*)addr_GetTargetSocketPosRot, &GetTargetSocketPosRot_Hook, (LPVOID*)&GetTargetSocketPosRot);
+	HookHelper::ApplyHook((void*)addr_HandleWeaponChanged, &HandleWeaponChanged_Hook, (LPVOID*)&HandleWeaponChanged);
+
+	// AddNodeControlFn of the torso node pushes HeadBobNodeControl
+	HookHelper::ApplyHook((void*)MemoryHelper::ReadMemory<DWORD>(addr_InitHeadBobNodeControl + 0x41), &HeadBobNodeControl_Hook, (LPVOID*)&HeadBobNodeControl);
 }
 
 static void ApplyConsoleClientPatch()
@@ -863,6 +976,18 @@ static void ApplyClientPatchSet4()
 	}
 }
 
+static void ApplyClientPatchSet5()
+{
+	if (!SDLGamepadSupport && !FixCameraPitchSnap && CustomFOV == 0.0f && !EchoPatchMenu) return;
+
+	DWORD addr_ApplyLocalRotationOffset = ScanModuleSignature(g_State.GameClient, "DA E9 DF E0 F6 C4 44 7A 24 D9 ?? 04 D9", "ApplyLocalRotationOffset", 2);
+
+	if (addr_ApplyLocalRotationOffset != 0)
+	{
+		HookHelper::ApplyHook((void*)addr_ApplyLocalRotationOffset, &ApplyLocalRotationOffset_Hook, (LPVOID*)&ApplyLocalRotationOffset);
+	}
+}
+
 
 void ApplyClientPatch()
 {
@@ -887,6 +1012,9 @@ void ApplyClientPatch()
 	ApplyAutoResolutionClientPatch();
 	ApplyKeyboardInputLanguageClientCheck();
 	ApplyWeaponFixesClientPatch();
+	ApplyFixCameraPitchSnapClientPatch();
+	ApplyCustomFOVClientPatch();
+	ApplyUnifyWeaponCameraPositionClientPatch();
 	ApplyConsoleClientPatch();
 	ApplyConsoleDebugToolsClientPatch();
 	ApplyClientFXHook();
@@ -896,5 +1024,6 @@ void ApplyClientPatch()
 	ApplyClientPatchSet2();
 	ApplyClientPatchSet3();
 	ApplyClientPatchSet4();
+	ApplyClientPatchSet5();
 	HookHelper::EndBatch();
 }

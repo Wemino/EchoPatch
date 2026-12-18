@@ -45,6 +45,10 @@ void(__thiscall* NextWeapon)(DWORD*) = nullptr;
 void(__thiscall* PreviousWeapon)(DWORD*) = nullptr;
 unsigned __int8(__thiscall* GetWeaponSlot)(int, int) = nullptr;
 bool(__thiscall* CanFireWeapon)(int) = nullptr;
+int(__thiscall* ClientWeaponMgrUpdate)(int, const void*, const void*) = nullptr;
+void(__thiscall* ClientWeaponSetVisible)(int, bool, bool) = nullptr;
+int(__thiscall* GetWeaponContext)(int) = nullptr;
+int(__thiscall* GetCurrentAnimProp)(int, int, int) = nullptr;
 
 // HighResolutionReflections
 bool(__thiscall* RenderTargetGroupFXCreateRenderTarget)(int, uint32_t) = nullptr;
@@ -103,6 +107,17 @@ void(__thiscall* GUIStringSetSourceString)(int, int) = nullptr;
 bool(__thiscall* HUDTimerInit)(int) = nullptr;
 bool(__thiscall* HUDCTFFlagInit)(int) = nullptr;
 
+// CustomFOV
+void(__thiscall* ClientFXMgrEnumerateObjects)(int, void(__cdecl*)(int, DWORD, void*), void*) = nullptr;
+bool(__thiscall* PlayerBodyMgrIsLocked)(int, int, int) = nullptr;
+void(__thiscall* GetBreachTransform)(int, float*) = nullptr;
+float*(__thiscall* CalcFirePos)(int, float*, const float*, bool) = nullptr;
+
+// UnifyWeaponCameraPosition
+void(__thiscall* GetTargetSocketPosRot)(int, float*, float*, int) = nullptr;
+void(__thiscall* HandleWeaponChanged)(int, int, int, bool) = nullptr;
+void(__cdecl* HeadBobNodeControl)(const void*, void*) = nullptr;
+
 // AutoResolution
 void(__cdecl* AutoDetectPerformanceSettings)() = nullptr;
 void(__thiscall* SetOption)(int, int, int, int, int) = nullptr;
@@ -125,7 +140,6 @@ void(__thiscall* HUDSwapUpdate)(int) = nullptr;
 void(__thiscall* SwitchToScreen)(int, int) = nullptr;
 void(__thiscall* SetCurrentType)(int, int) = nullptr;
 void(__cdecl* HUDSwapUpdateTriggerName)() = nullptr;
-void(__thiscall* ApplyLocalRotationOffset)(int, float*) = nullptr;
 void(__thiscall* UpdatePlayerMovement)(int) = nullptr;
 void(__thiscall* BeginAim)(BYTE*) = nullptr;
 void(__thiscall* EndAim)(BYTE*) = nullptr;
@@ -178,6 +192,19 @@ void(__thiscall* SliderSetSliderPos)(int, int) = nullptr;
 
 // EnableCustomMaxWeaponCapacity & WeaponFixes & SavePersistentWorldState
 void(__thiscall* OnEnterWorld)(int) = nullptr;
+
+// CustomFOV & WeaponFixes
+int(__cdecl* PlayerBodyMgrInstance)() = nullptr;
+
+// CustomFOV & UnifyWeaponCameraPosition
+int(__thiscall* GetCurrentClientWeapon)(int) = nullptr;
+
+// FixCameraPitchSnap & CustomFOV
+void(__thiscall* CalcLocalRotationOffset)(int, const float*, const float*, float*) = nullptr;
+double(__thiscall* GetTimerAccumulatedS)(int) = nullptr;
+
+// SDLGamepadSupport & FixCameraPitchSnap & CustomFOV
+void(__thiscall* ApplyLocalRotationOffset)(int, float*) = nullptr;
 
 // SDLGamepadSupport & ConsoleEnabled
 static int(__stdcall* HookedWindowProc)(HWND, UINT, WPARAM, LPARAM) = nullptr;

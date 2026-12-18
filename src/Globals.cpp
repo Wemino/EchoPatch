@@ -40,6 +40,11 @@ static constexpr float BASE_HEIGHT = 768.0f;
 static constexpr float TARGET_FRAME_TIME = 1.0f / 60.0f;
 static constexpr float MIN_TARGET_FRAME_TIME = 0.016f;
 
+// FovY and FovYWidescreen of the game
+static constexpr float DEFAULT_FOV = 70.0f;
+static constexpr float MAX_CUSTOM_FOV = 110.0f;
+static constexpr float DEFAULT_NEAR_Z = 4.3f;
+
 enum FEARGAME
 {
     FEAR,
@@ -202,6 +207,14 @@ struct GlobalState
 	// ======================
 	BYTE* pAimMgr = 0;
 	int kAP_ACT_Fire_Id = 0;
+	DWORD clientWeaponMgrAddr = 0;
+
+	// ======================
+	// Custom FOV
+	// ======================
+	float ladderLookDown = 0.0f;
+	bool isWeaponInHand = false;
+	bool areShadowVolumesReplaced = false;
 
 	// ======================
 	// Physics/Velocity
@@ -287,6 +300,7 @@ bool HardwareVertexProcessing = false;
 bool FixHardwareCursor = false;
 bool FixYear2038 = false;
 bool CacheShaderValidation = false;
+bool FixCameraPitchSnap = false;
 bool ReduceTextureMemory = false;
 int CheckLAAPatch = 0;
 
@@ -306,6 +320,7 @@ bool EnableDX12 = false;
 
 // Display
 float CustomFOV = 0;
+bool UnifyWeaponCameraPosition = false;
 bool HUDScaling = false;
 float HUDCustomScalingFactor = 0;
 float SmallTextCustomScalingFactor = 0;

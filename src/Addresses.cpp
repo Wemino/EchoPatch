@@ -92,6 +92,16 @@ enum class Addr
 	ScreenHeight,
 	FindRenderMode,
 
+	// CustomFOV
+	SetObjectTransforms,
+	SetNodeTransforms,
+	RenderListDraw,
+	CommitParameter,
+	ObjectToClip,
+	ObjectToClipParameter,
+	ModelObjectNodes,
+	ModelObjectNodesParameter,
+
 	// MainLoop
 	MainGameLoop,
 
@@ -256,6 +266,16 @@ namespace
 		/* ScreenWidth                      */ { 0x16ABF4, 0x16ABF4, 0x20EC2C, 0x210C2C },
 		/* ScreenHeight                     */ { 0x16ABF8, 0x16ABF8, 0x20EC30, 0x210C30 },
 		/* FindRenderMode                   */ {  0xF9C50,  0xF9D70, 0x191710, 0x192D40 },
+
+		// CustomFOV
+		/* SetObjectTransforms              */ { 0x10EC10,      0x0, 0x1AF850, 0x1B0DC0 },
+		/* SetNodeTransforms                */ { 0x10E6E0,      0x0, 0x1AF060, 0x1B0740 },
+		/* RenderListDraw                   */ { 0x10FA70, 0x10FB90, 0x1B0970, 0x1B1EC0 },
+		/* CommitParameter                  */ { 0x106F60, 0x107080, 0x1A3EC0, 0x1A54B0 },
+		/* ObjectToClip                     */ { 0x177690, 0x177690, 0x21C670, 0x21E768 },
+		/* ObjectToClipParameter            */ { 0x177670, 0x177670, 0x21C650, 0x21E748 },
+		/* ModelObjectNodes                 */ { 0x177750, 0x177750, 0x21C730, 0x21E828 },
+		/* ModelObjectNodesParameter        */ { 0x177730, 0x177730, 0x21C710, 0x21E808 },
 
 		// MainLoop
 		/* MainGameLoop                     */ {   0xFB20,   0xFC30,  0x19100,  0x192B0 },

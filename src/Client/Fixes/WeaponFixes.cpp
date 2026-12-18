@@ -12,6 +12,25 @@ static bool fireAnimationInterceptionDisabled = false;
 static bool requestNextWeapon = false;
 static bool requestPreviousWeapon = false;
 static bool isFireHeldFromTurret = false;
+static DWORD getAnimationPropertyOffset = 0;
+static int kAP_ACT_Select_Id = 0;
+static int hiddenWeapon = 0;
+static bool hiddenShadow = false;
+static int selectUpdates = 0;
+static ULONGLONG hiddenTime = 0;
+
+// CClientWeapon::m_eState, CClientWeapon::m_bVisible
+static constexpr int WeaponStateOffset = 0x1E8;
+static constexpr int WeaponVisibleOffset = 0x224;
+
+// W_SELECT, kAPG_Action, kAPG_Weapon
+static constexpr int WeaponStateSelect = 8;
+static constexpr int AnimPropGroupAction = 0;
+static constexpr int AnimPropGroupWeapon = 14;
+
+// The engine poses the body with a new animation one update after it is set
+static constexpr int SELECT_UPDATES = 2;
+static constexpr ULONGLONG MAX_HIDDEN_TIME = 1000;
 
 // ======================
 // WeaponFixes
@@ -242,4 +261,87 @@ static bool __fastcall CanFireWeapon_Hook(int thisPtr, int)
 	}
 
 	return CanFireWeapon(thisPtr);
+}
+
+bool IsWeaponSwitchHidden()
+{
+	return hiddenWeapon != 0;
+}
+
+// The draw of the old weapon is a select animation too
+static bool IsBodySelecting(int weapon)
+{
+	// CPlayerBodyMgr::m_bEnabled
+	int bodyMgr = PlayerBodyMgrInstance();
+	if (!*(bool*)(bodyMgr + 0x59E))
+		return true;
+
+	int context = GetWeaponContext(bodyMgr);
+	if (GetCurrentAnimProp(bodyMgr, context, AnimPropGroupAction) != kAP_ACT_Select_Id)
+		return false;
+
+	// CClientWeapon::GetAnimationProperty
+	int weaponProp = reinterpret_cast<int(__thiscall*)(int)>(*(DWORD*)(*(DWORD*)weapon + getAnimationPropertyOffset))(weapon);
+	return GetCurrentAnimProp(bodyMgr, context, AnimPropGroupWeapon) == weaponProp;
+}
+
+static void RevealWeapon()
+{
+	int weapon = hiddenWeapon;
+	hiddenWeapon = 0;
+	ClientWeaponSetVisible(weapon, *(bool*)(weapon + WeaponVisibleOffset), hiddenShadow);
+}
+
+// On a quick switch the new weapon is drawn in the pose of the old one until the body plays its select animation
+static int __fastcall ClientWeaponMgrUpdate_Hook(int thisPtr, int, const void* rRot, const void* vPos)
+{
+	int state = ClientWeaponMgrUpdate(thisPtr, rRot, vPos);
+
+	// CClientWeaponMgr::m_pCurrentWeapon
+	int weapon = *(int*)(thisPtr + 0xC);
+	if (hiddenWeapon)
+	{
+		bool isSelecting = weapon == hiddenWeapon && *(int*)(weapon + WeaponStateOffset) == WeaponStateSelect;
+		selectUpdates = isSelecting && IsBodySelecting(weapon) ? selectUpdates + 1 : 0;
+
+		// The game deactivates the weapon it switches away from
+		if (weapon != hiddenWeapon)
+		{
+			hiddenWeapon = 0;
+		}
+		else if (!isSelecting || selectUpdates >= SELECT_UPDATES || GetTickCount64() - hiddenTime > MAX_HIDDEN_TIME)
+		{
+			RevealWeapon();
+		}
+	}
+
+	if (!hiddenWeapon &&
+		weapon &&
+		*(int*)(weapon + WeaponStateOffset) == WeaponStateSelect &&
+		*(bool*)(weapon + WeaponVisibleOffset) &&
+		!IsBodySelecting(weapon))
+	{
+		// Like CClientWeapon::SetDisable, 'm_bVisible' stays set
+		ClientWeaponSetVisible(weapon, false, true);
+		*(bool*)(weapon + WeaponVisibleOffset) = true;
+		hiddenWeapon = weapon;
+		hiddenShadow = true;
+		selectUpdates = 0;
+		hiddenTime = GetTickCount64();
+	}
+
+	return state;
+}
+
+// Applied to the hidden weapon when it is shown
+static void __fastcall ClientWeaponSetVisible_Hook(int thisPtr, int, bool bVis, bool bShadow)
+{
+	if (thisPtr == hiddenWeapon)
+	{
+		*(bool*)(thisPtr + WeaponVisibleOffset) = bVis;
+		hiddenShadow = bShadow;
+		return;
+	}
+
+	ClientWeaponSetVisible(thisPtr, bVis, bShadow);
 }
