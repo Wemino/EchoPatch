@@ -23,6 +23,7 @@ static void ReadConfig()
     FixNvidiaShadowCorruption = IniHelper::ReadInteger("Fixes", "FixNvidiaShadowCorruption", 1) == 1;
     FixAspectRatioBlur = IniHelper::ReadInteger("Fixes", "FixAspectRatioBlur", 1) == 1;
     FastVRAMDetection = IniHelper::ReadInteger("Fixes", "FastVRAMDetection", 1) == 1;
+    FixRAMDetection = IniHelper::ReadInteger("Fixes", "FixRAMDetection", 1) == 1;
     DisableXPWidescreenFiltering = IniHelper::ReadInteger("Fixes", "DisableXPWidescreenFiltering", 1) == 1;
     FixKeyboardInputLanguage = IniHelper::ReadInteger("Fixes", "FixKeyboardInputLanguage", 1) == 1;
     WeaponFixes = IniHelper::ReadInteger("Fixes", "WeaponFixes", 1) == 1;
@@ -69,6 +70,7 @@ static void ReadConfig()
     DisableLetterbox = IniHelper::ReadInteger("Display", "DisableLetterbox", 0) == 1;
     ForceWindowed = IniHelper::ReadInteger("Display", "ForceWindowed", 0) == 1;
     WindowStylePerMode = IniHelper::ReadInteger("Display", "WindowStylePerMode", 1) == 1;
+    FixDPIScaling = IniHelper::ReadInteger("Display", "FixDPIScaling", 1) == 1;
 
     // Controller
     MouseAimMultiplier = IniHelper::ReadFloat("Controller", "MouseAimMultiplier", 1.0f);
@@ -340,6 +342,7 @@ static void Init()
     ApplyFixTranslucentRendering();
     ApplyFixAspectRatioBlur();
     ApplyFastVRAMDetection();
+    ApplyFixRAMDetection();
     ApplyFixKeyboardInputLanguage();
     ApplyFixScriptedAnimationCrash();
     ApplyFixWindow();
@@ -352,6 +355,7 @@ static void Init()
     // Display
     ApplyAutoResolution();
     ApplyCustomFOV();
+    ApplyFixDPIScaling();
 
     // Graphics
     ApplySSAAScale();

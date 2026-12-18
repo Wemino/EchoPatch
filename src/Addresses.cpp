@@ -50,6 +50,9 @@ enum class Addr
 	GetVRAM_1,
 	GetVRAM_2,
 
+	// FixRAMDetection
+	PhysicalMemoryRound,
+
 	// WindowedFixes
 	SetGamma,
 
@@ -229,6 +232,9 @@ namespace
 		// FastVRAMDetection
 		/* GetVRAM_1                        */ {  0x8E950,  0x8EA70,  0xC70A0,  0xC80F0 },
 		/* GetVRAM_2                        */ {      0x0,      0x0, 0x18DC60, 0x18F260 },
+
+		// FixRAMDetection
+		/* PhysicalMemoryRound              */ {  0x8ECF0,  0x8EE10,  0xC7440,  0xC848F },
 
 		// WindowedFixes
 		/* SetGamma                         */ {  0xFFB50,  0xFFC70, 0x1997A0, 0x19ADD0 },

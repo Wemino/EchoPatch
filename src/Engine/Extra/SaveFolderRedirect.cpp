@@ -7,19 +7,23 @@ HRESULT(WINAPI* ori_SHGetFolderPathA)(HWND, int, HANDLE, DWORD, LPSTR);
 
 static HRESULT WINAPI SHGetFolderPathA_Hook(HWND hwnd, int csidl, HANDLE hToken, DWORD dwFlags, LPSTR pszPath)
 {
-    BOOL shouldRedirect = (csidl == (CSIDL_COMMON_DOCUMENTS | CSIDL_FLAG_CREATE));
+    if (csidl != (CSIDL_COMMON_DOCUMENTS | CSIDL_FLAG_CREATE))
+        return ori_SHGetFolderPathA(hwnd, csidl, hToken, dwFlags, pszPath);
 
-    HRESULT hr = ori_SHGetFolderPathA(hwnd, shouldRedirect ? (CSIDL_MYDOCUMENTS | CSIDL_FLAG_CREATE) : csidl, hToken, dwFlags, pszPath);
-
-    if (SUCCEEDED(hr) && shouldRedirect)
+    wchar_t widePath[MAX_PATH];
+    if (SUCCEEDED(SHGetFolderPathW(hwnd, CSIDL_MYDOCUMENTS | CSIDL_FLAG_CREATE, hToken, dwFlags, widePath)) && PathAppendW(widePath, L"My Games"))
     {
-        if (PathAppendA(pszPath, "My Games") == FALSE)
-        {
-            return E_FAIL;
-        }
+        BOOL isCharLost = FALSE;
+        if (WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, widePath, -1, pszPath, MAX_PATH, nullptr, &isCharLost) && !isCharLost)
+            return S_OK;
+
+        CreateDirectoryW(widePath, nullptr);
+        if (GetShortPathNameW(widePath, widePath, MAX_PATH) && WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, widePath, -1, pszPath, MAX_PATH, nullptr, &isCharLost) && !isCharLost)
+            return S_OK;
     }
 
-    return hr;
+    // Public Documents when the redirected path can't be written in ANSI
+    return ori_SHGetFolderPathA(hwnd, csidl, hToken, dwFlags, pszPath);
 }
 
 static void ApplySaveFolderRedirect()

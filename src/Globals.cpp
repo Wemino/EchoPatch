@@ -287,6 +287,7 @@ bool OptimizeSaveSpeed = false;
 bool FixNvidiaShadowCorruption = false;
 bool FixAspectRatioBlur = false;
 bool FastVRAMDetection = false;
+bool FixRAMDetection = false;
 bool DisableXPWidescreenFiltering = false;
 bool FixKeyboardInputLanguage = false;
 bool WeaponFixes = false;
@@ -333,6 +334,7 @@ int AutoResolution = 0;
 bool DisableLetterbox = false;
 bool ForceWindowed = false;
 bool WindowStylePerMode = false;
+bool FixDPIScaling = false;
 
 // Controller
 float MouseAimMultiplier = 0.0f;

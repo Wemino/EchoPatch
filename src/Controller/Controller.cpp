@@ -1301,6 +1301,11 @@ static int GetStickDirectionValue(int direction)
 
 static void UpdateInputMode(bool usingController)
 {
+    if (usingController)
+    {
+        SetThreadExecutionState(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
+    }
+
     if (g_Controller.usingControllerInput != usingController)
     {
         g_Controller.usingControllerInput = usingController;

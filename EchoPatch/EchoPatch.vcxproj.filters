@@ -191,6 +191,9 @@
     <ClInclude Include="..\src\Engine\Display\CustomFOV.cpp">
       <Filter>Engine\Display</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Display\FixDPIScaling.cpp">
+      <Filter>Engine\Display</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Display\FixWindow.cpp">
       <Filter>Engine\Display</Filter>
     </ClInclude>
@@ -249,6 +252,9 @@
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixNvidiaShadowCorruption.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\FixRAMDetection.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixScriptedAnimationCrash.cpp">

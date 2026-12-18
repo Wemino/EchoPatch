@@ -3,6 +3,7 @@
 
 #include "Engine/Display/FixWindow.cpp"
 #include "Engine/Display/WindowStylePerMode.cpp"
+#include "Engine/Display/FixDPIScaling.cpp"
 #include "Engine/Extra/SaveFolderRedirect.cpp"
 #include "Engine/Graphics/ReducedMipMapBias.cpp"
 #include "Engine/Fixes/ReduceTextureMemory.cpp"
@@ -30,6 +31,7 @@
 #include "Engine/Console/ClassTicks.cpp"
 #include "Engine/Console/ConsoleEnabled.cpp"
 #include "Engine/Fixes/FastVRAMDetection.cpp"
+#include "Engine/Fixes/FixRAMDetection.cpp"
 #include "Engine/Fixes/HardwareVertexProcessing.cpp"
 #include "Engine/Fixes/FixHardwareCursor.cpp"
 #include "Engine/Fixes/CacheShaderValidation.cpp"
