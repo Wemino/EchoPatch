@@ -48,6 +48,9 @@ enum class Addr
 	GetVRAM_1,
 	GetVRAM_2,
 
+	// WindowedFixes
+	SetGamma,
+
 	// FixScriptedAnimationCrash
 	GetSocketTransform,
 
@@ -223,6 +226,9 @@ namespace
 		/* GetVRAM_1                        */ {  0x8E950,  0x8EA70,  0xC70A0,  0xC80F0 },
 		/* GetVRAM_2                        */ {      0x0,      0x0, 0x18DC60, 0x18F260 },
 
+		// WindowedFixes
+		/* SetGamma                         */ {  0xFFB50,  0xFFC70, 0x1997A0, 0x19ADD0 },
+
 		// FixScriptedAnimationCrash
 		/* GetSocketTransform               */ {  0x36F10,      0x0,      0x0,      0x0 },
 
@@ -322,7 +328,7 @@ namespace
 		/* Console_CvarArrayEnd             */ { 0x16DAB8,      0x0, 0x213088, 0x215098 },
 		/* Console_VtableFloat              */ { 0x15E698,      0x0, 0x1FEBF8, 0x200C48 },
 		/* Console_VtableInt                */ { 0x15E6A0,      0x0, 0x1FEC00, 0x200C50 },
-		/* Console_Present                  */ {  0xF8730,      0x0, 0x18ED10, 0x190310 },
+		/* Console_Present                  */ {  0xF8730,  0xF8850, 0x18ED10, 0x190310 },
 		/* Console_ResetDevice              */ {  0xF9350,      0x0, 0x18FAA0, 0x1910D0 },
 		/* Console_WindowProc               */ {  0x7D9C0,      0x0,  0xAF650,  0xB06B0 },
 		/* Console_Print                    */ {  0x90C70,      0x0,  0xCA780,  0xCB7F0 },

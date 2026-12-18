@@ -27,7 +27,7 @@ static void UpdateWindowStyle(HWND hWnd, UINT width, UINT height, bool windowed)
         return;
     }
 
-    LONG windowedStyle = FixWindowStyle ? (WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX) : (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX);
+    LONG windowedStyle = WindowedFixes ? (WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX) : (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX);
 
     // Restore the title bar when coming back from fullscreen
     bool styleChanged = false;

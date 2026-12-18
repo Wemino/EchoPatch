@@ -5,6 +5,7 @@
 #include "ConsoleMgr.hpp"
 #include "EngineInterfaces.cpp"
 #include "ClassTicks.cpp"
+#include "../Graphics/WindowedGamma.cpp"
 
 int(__thiscall* PresentFrame)(void*) = nullptr;
 bool(__thiscall* ResetDevice)(void*, void*, unsigned char) = nullptr;
@@ -14,13 +15,6 @@ char(__thiscall* ConsolePrint)(void*, unsigned int, int, const char*) = nullptr;
 // =======================
 // ConsoleEnabled
 // =======================
-
-// Presents the frame once all the rendering of the frame is done, the console is drawn there once per frame
-static int __fastcall PresentFrame_Hook(void* thisPtr, int)
-{
-    Console::OnPresent();
-    return PresentFrame(thisPtr);
-}
 
 static bool __fastcall ResetDevice_Hook(DWORD* thisPtr, int, void* a2, unsigned char a3)
 {
@@ -97,7 +91,6 @@ static void InitConsole(LPCSTR title)
     oCvarArrayEnd = GetAddress(Addr::Console_CvarArrayEnd),
     oVtableFloat = GetAddress(Addr::Console_VtableFloat),
     oVtableInt = GetAddress(Addr::Console_VtableInt),
-    oPresent = GetAddress(Addr::Console_Present),
     oResetDevice = GetAddress(Addr::Console_ResetDevice),
     oWindowProc = GetAddress(Addr::Console_WindowProc),
     oConsolePrint = GetAddress(Addr::Console_Print),
@@ -137,7 +130,6 @@ static void InitConsole(LPCSTR title)
     }
     Console::InitAddresses(addresses);
 
-    HookHelper::ApplyHook((void*)oPresent, &PresentFrame_Hook, (LPVOID*)&PresentFrame);
     HookHelper::ApplyHook((void*)oResetDevice, &ResetDevice_Hook, (LPVOID*)&ResetDevice);
     HookHelper::ApplyHook((void*)oWindowProc, &WindowProc_Hook, (LPVOID*)&WindowProc);
     HookHelper::ApplyHook((void*)oConsolePrint, &ConsolePrint_Hook, (LPVOID*)&ConsolePrint);
@@ -150,4 +142,38 @@ static void InitConsole(LPCSTR title)
     }
 
     ApplyClassTicksHook();
+}
+
+// ================================
+// ConsoleEnabled & WindowedFixes
+// ================================
+
+// Presents the frame once all the rendering of the frame is done, the console and the gamma are drawn there
+static int __fastcall PresentFrame_Hook(void* thisPtr, int)
+{
+    if (ConsoleEnabled)
+    {
+        Console::OnPresent();
+    }
+
+    if (WindowedFixes)
+    {
+        DrawWindowedGamma();
+    }
+
+    return PresentFrame(thisPtr);
+}
+
+static void HookPresentFrame()
+{
+    if (!ConsoleEnabled && (!WindowedFixes || EnableDX12)) return;
+
+    DWORD addr_SetGamma = GetAddress(Addr::SetGamma);
+
+    // The gamma 'SetGamma' last applied to the device
+    s_gammaRed = MemoryHelper::ReadMemory<const float*>(addr_SetGamma + 0x0E);
+    s_gammaGreen = MemoryHelper::ReadMemory<const float*>(addr_SetGamma + 0x17);
+    s_gammaBlue = MemoryHelper::ReadMemory<const float*>(addr_SetGamma + 0x20);
+
+    HookHelper::ApplyHook((void*)GetAddress(Addr::Console_Present), &PresentFrame_Hook, (LPVOID*)&PresentFrame, g_State.CurrentFEARGame == FEAR);
 }

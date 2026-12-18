@@ -13,6 +13,7 @@
 #include "Engine/Fixes/HighFPSFixes.cpp"
 #include "Engine/Fixes/HavokPhysicsFix.cpp"
 #include "Engine/Fixes/KeepRendererOnFocusLoss.cpp"
+#include "Engine/Graphics/WindowedGamma.cpp"
 #include "Engine/Graphics/MaxFPS.cpp"
 #include "Engine/Misc/MainLoop.cpp"
 #include "Engine/Display/AutoResolution.cpp"

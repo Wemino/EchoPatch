@@ -287,6 +287,9 @@
     <ClInclude Include="..\src\Engine\Graphics\SSAAScale.cpp">
       <Filter>Engine\Graphics</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Graphics\WindowedGamma.cpp">
+      <Filter>Engine\Graphics</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Misc\ClientHook.cpp">
       <Filter>Engine\Misc</Filter>
     </ClInclude>
@@ -396,6 +399,9 @@
       <Filter>Shaders</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Shaders\ssaa_resolve_cso.hpp">
+      <Filter>Shaders</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Shaders\windowed_gamma_cso.hpp">
       <Filter>Shaders</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Textures\controller_glyphs_png.hpp">

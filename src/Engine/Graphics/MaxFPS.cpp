@@ -6,6 +6,7 @@
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
 #include "SSAAResolve.cpp"
+#include "WindowedGamma.cpp"
 
 // DX12 mode's fullscreen, in DX12Device.cpp
 namespace DX12 { bool GetFullscreenSize(UINT& width, UINT& height); }
@@ -13,6 +14,8 @@ namespace DX12 { bool GetFullscreenSize(UINT& width, UINT& height); }
 int(__thiscall* InitializePresentationParameters)(DWORD*, DWORD*, unsigned __int8) = nullptr;
 
 static IDirect3D9* const* s_direct3D = nullptr;
+static const int* antiAliasFSOverSample = nullptr;
+static const int* lockableBackBuffer = nullptr;
 static FpsLimiter fpsLimiter;
 static bool isUsingFpsLimiter = false;
 
@@ -149,7 +152,7 @@ static void UpdateFpsLimiter()
 }
 
 // ====================================
-// MaxFPS & WindowStylePerMode
+// MaxFPS & WindowStylePerMode & WindowedFixes
 // ====================================
 
 static int __fastcall InitializePresentationParameters_Hook(DWORD* thisPtr, int, DWORD* a2, unsigned __int8 a3)
@@ -166,7 +169,33 @@ static int __fastcall InitializePresentationParameters_Hook(DWORD* thisPtr, int,
         ReleaseSSAAResolve();
     }
 
+    // The gamma copy of the back buffer is a default pool texture, it can't survive a reset
+    if (WindowedFixes)
+    {
+        ReleaseWindowedGamma();
+    }
+
     int res = InitializePresentationParameters(thisPtr, a2, a3);
+
+    // The engine sets no anti-aliasing in windowed mode, thisPtr[90] = back buffer format, thisPtr[92] = multisample type, thisPtr[94] = swap effect and thisPtr[98] = depth format
+    if (WindowedFixes && a3 && thisPtr[81] && *s_direct3D && *antiAliasFSOverSample > 0 && !*lockableBackBuffer)
+    {
+        UINT adapter = *reinterpret_cast<UINT*>(thisPtr[81]);
+        D3DDEVTYPE deviceType = *reinterpret_cast<D3DDEVTYPE*>(thisPtr[82]);
+
+        // Lowered until supported, like the engine does in fullscreen
+        for (int samples = *antiAliasFSOverSample; samples > 0; samples--)
+        {
+            if (SUCCEEDED((*s_direct3D)->CheckDeviceMultiSampleType(adapter, deviceType, (D3DFORMAT)thisPtr[90], TRUE, (D3DMULTISAMPLE_TYPE)samples, nullptr)) &&
+                SUCCEEDED((*s_direct3D)->CheckDeviceMultiSampleType(adapter, deviceType, (D3DFORMAT)thisPtr[98], TRUE, (D3DMULTISAMPLE_TYPE)samples, nullptr)))
+            {
+                thisPtr[92] = samples;
+                thisPtr[93] = 0;
+                thisPtr[94] = D3DSWAPEFFECT_DISCARD;
+                break;
+            }
+        }
+    }
 
     // thisPtr[81] = adapter of the device, thisPtr[100] = refresh rate and thisPtr[101] = presentation interval
     if (thisPtr[81])
@@ -188,7 +217,12 @@ static int __fastcall InitializePresentationParameters_Hook(DWORD* thisPtr, int,
 
 static void HookPresentationParameters()
 {
+    uintptr_t addr_InitializePresentationParameters = GetAddress(Addr::InitializePresentationParameters);
     s_direct3D = reinterpret_cast<IDirect3D9* const*>(GetAddress(Addr::Direct3D));
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::InitializePresentationParameters), &InitializePresentationParameters_Hook, (LPVOID*)&InitializePresentationParameters, g_State.CurrentFEARGame == FEAR);
+    // The 'AntiAliasFSOverSample' and 'LockableBackBuffer' variables it reads
+    antiAliasFSOverSample = MemoryHelper::ReadMemory<const int*>(addr_InitializePresentationParameters + 0x63);
+    lockableBackBuffer = MemoryHelper::ReadMemory<const int*>(addr_InitializePresentationParameters + 0x48);
+
+    HookHelper::ApplyHook((void*)addr_InitializePresentationParameters, &InitializePresentationParameters_Hook, (LPVOID*)&InitializePresentationParameters, g_State.CurrentFEARGame == FEAR);
 }

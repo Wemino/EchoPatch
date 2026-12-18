@@ -29,6 +29,7 @@ static void ReadConfig()
     PlayerAnimationFixes = IniHelper::ReadInteger("Fixes", "PlayerAnimationFixes", 1) == 1;
     EffectFixes = IniHelper::ReadInteger("Fixes", "EffectFixes", 1) == 1;
     AIFixes = IniHelper::ReadInteger("Fixes", "AIFixes", 1) == 1;
+    WindowedFixes = IniHelper::ReadInteger("Fixes", "WindowedFixes", 1) == 1;
     FixSoundWrapperLoading = IniHelper::ReadInteger("Fixes", "FixSoundWrapperLoading", 1) == 1;
     FixHWMixing = IniHelper::ReadInteger("Fixes", "FixHWMixing", 1) == 1;
     FixScriptedAnimationCrash = IniHelper::ReadInteger("Fixes", "FixScriptedAnimationCrash", 1) == 1;
@@ -67,7 +68,6 @@ static void ReadConfig()
     AutoResolution = IniHelper::ReadInteger("Display", "AutoResolution", 1);
     DisableLetterbox = IniHelper::ReadInteger("Display", "DisableLetterbox", 0) == 1;
     ForceWindowed = IniHelper::ReadInteger("Display", "ForceWindowed", 0) == 1;
-    FixWindowStyle = IniHelper::ReadInteger("Display", "FixWindowStyle", 1) == 1;
     WindowStylePerMode = IniHelper::ReadInteger("Display", "WindowStylePerMode", 1) == 1;
 
     // Controller
@@ -360,6 +360,7 @@ static void Init()
     // Misc
     HookMainLoop();
     HookPresentationParameters();
+    HookPresentFrame();
     ApplySkipIntroHook();
     ApplyConsoleVariableHook();
     ApplySaveFolderRedirect();
@@ -384,7 +385,7 @@ static HWND WINAPI CreateWindowExA_Hook(DWORD dwExStyle, LPCSTR lpClassName, LPC
         Init();
         isInit = true;
 
-        if (FixWindowStyle)
+        if (WindowedFixes)
         {
             dwStyle = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
         }

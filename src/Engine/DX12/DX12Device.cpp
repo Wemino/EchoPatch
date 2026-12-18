@@ -855,7 +855,7 @@ namespace DX12
             m_gammaDirty = false;
         }
 
-        bool hasGamma = m_isGammaActive && m_isFullscreen && m_gammaImage;
+        bool hasGamma = m_isGammaActive && (m_isFullscreen || WindowedFixes) && m_gammaImage;
 
         GpuResource& target = m_swapBuffers[bufferIndex];
         g_Core->Transition(target, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -1264,8 +1264,8 @@ namespace DX12
         GpuResource& target = m_swapBuffers[bufferIndex];
         Image* image = backBuffer->image.get();
 
-        // Like D3D9, the gamma ramp only applies in fullscreen
-        if (m_isScaled || (m_isGammaActive && m_isFullscreen))
+        // D3D9 ignores the gamma ramp in windowed mode
+        if (m_isScaled || (m_isGammaActive && (m_isFullscreen || WindowedFixes)))
         {
             DrawScaledPicture(image, bufferIndex);
         }

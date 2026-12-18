@@ -292,6 +292,7 @@ bool WeaponFixes = false;
 bool PlayerAnimationFixes = false;
 bool EffectFixes = false;
 bool AIFixes = false;
+bool WindowedFixes = false;
 bool FixSoundWrapperLoading = false;
 bool FixHWMixing = false;
 bool FixScriptedAnimationCrash = false;
@@ -330,7 +331,6 @@ float SmallTextCustomScalingFactor = 0;
 int AutoResolution = 0;
 bool DisableLetterbox = false;
 bool ForceWindowed = false;
-bool FixWindowStyle = false;
 bool WindowStylePerMode = false;
 
 // Controller

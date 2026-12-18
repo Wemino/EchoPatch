@@ -17,7 +17,7 @@ static BOOL WINAPI AdjustWindowRect_Hook(LPRECT lpRect, DWORD dwStyle, BOOL bMen
 
 static void ApplyFixWindow()
 {
-    if (!FixWindowStyle) return;
+    if (!WindowedFixes) return;
 
     HookHelper::ApplyHookAPI(L"user32.dll", "AdjustWindowRect", &AdjustWindowRect_Hook, (LPVOID*)&ori_AdjustWindowRect);
 
