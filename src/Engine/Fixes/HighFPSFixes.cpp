@@ -11,8 +11,25 @@ struct AnimTrackerEntry
 static std::unordered_map<DWORD, AnimTrackerEntry> animTrackerCache;
 static double animTrackerCachePruneTime = 0.0;
 
+struct ClientTimerEntry
+{
+    double lastTime;
+    double remainder;
+};
+static std::unordered_map<int, ClientTimerEntry> clientTimerCache;
+static double clientTimerCachePruneTime = 0.0;
+static double clientTimerTime = 0.0;
+static double clientTimerExactTime = 0.0;
+static double clientTimerOffset = 0.0;
+static LARGE_INTEGER clientTimerFrequency{};
+static int clientTimerMgr = 0;
+static bool isClientTimerAnchored = false;
+static bool isClientTimerUpdate = false;
+
 void(__thiscall* AnimTrackerUpdate)(DWORD, unsigned int, DWORD, DWORD, unsigned int*) = nullptr;
 void(__thiscall* AnimTrackerAdvance)(DWORD, unsigned int, DWORD, DWORD, unsigned int*) = nullptr;
+unsigned int(__thiscall* TimerListUpdate)(int, double) = nullptr;
+unsigned int(__thiscall* TimerUpdate)(int, double) = nullptr;
 
 // ========================
 // HighFPSFixes
@@ -47,12 +64,87 @@ static void __fastcall AnimTrackerUpdate_Hook(DWORD thisPtr, int, unsigned int e
     AnimTrackerAdvance(thisPtr, advanceMs, keyCallback, keyUserData, pLoopCount);
 }
 
+static unsigned int __fastcall TimerListUpdate_Hook(int thisPtr, int, double elapsedMs)
+{
+    if (thisPtr != clientTimerMgr)
+        return TimerListUpdate(thisPtr, elapsedMs);
+
+    // Read right after the engine reads 'timeGetTime' for 'elapsedMs'
+    LARGE_INTEGER counter;
+    QueryPerformanceCounter(&counter);
+    double counterTime = static_cast<double>(counter.QuadPart) * 1000.0 / clientTimerFrequency.QuadPart;
+    clientTimerTime += elapsedMs;
+
+    if (!isClientTimerAnchored || elapsedMs > 1000.0)
+    {
+        clientTimerOffset = clientTimerTime - counterTime;
+        clientTimerExactTime = clientTimerTime - elapsedMs;
+        isClientTimerAnchored = true;
+    }
+
+    // 'elapsedMs' is whole ms of 'timeGetTime', which can step by 2 ms, the exact time stays within 2 ms of their sum
+    double exactTime = counterTime + clientTimerOffset;
+    if (std::fabs(exactTime - clientTimerTime) > 2.0)
+    {
+        // 'timeGetTime' and the performance counter drift apart, the exact time restarts from the sum
+        clientTimerOffset = clientTimerTime - counterTime;
+        exactTime = clientTimerTime;
+    }
+
+    exactTime = std::max(clientTimerExactTime, exactTime);
+    double exactElapsedMs = exactTime - clientTimerExactTime;
+    clientTimerExactTime = exactTime;
+
+    isClientTimerUpdate = true;
+    unsigned int result = TimerListUpdate(thisPtr, exactElapsedMs);
+    isClientTimerUpdate = false;
+
+    double currentTime = g_State.totalRealTime;
+    if (currentTime - clientTimerCachePruneTime > 1.0)
+    {
+        std::erase_if(clientTimerCache, [currentTime](const auto& cached) { return currentTime - cached.second.lastTime > 1.0; });
+        clientTimerCachePruneTime = currentTime;
+    }
+
+    return result;
+}
+
+static unsigned int __fastcall TimerUpdate_Hook(int thisPtr, int, double elapsedMs)
+{
+    if (!isClientTimerUpdate)
+        return TimerUpdate(thisPtr, elapsedMs);
+
+    // 0x28 = elapsed ms, 0x2C = elapsed seconds, 0x40 = fraction of a ms left for the next update
+    double* remainder = reinterpret_cast<double*>(thisPtr + 0x40);
+    ClientTimerEntry& entry = clientTimerCache.try_emplace(thisPtr, ClientTimerEntry{ 0.0, *remainder }).first->second;
+    entry.lastTime = g_State.totalRealTime;
+
+    unsigned int result = TimerUpdate(thisPtr, elapsedMs);
+
+    // The client physics steps by 0x2C only when 0x28 isn't 0
+    unsigned int elapsed = *reinterpret_cast<unsigned int*>(thisPtr + 0x28);
+    if (elapsed == 0)
+    {
+        entry.remainder = std::min(entry.remainder, *remainder);
+    }
+    else
+    {
+        *reinterpret_cast<float*>(thisPtr + 0x2C) = static_cast<float>((elapsed + *remainder - entry.remainder) * 0.001);
+        entry.remainder = *remainder;
+    }
+
+    return result;
+}
+
 static void ApplyHighFPSFixes()
 {
     if (!HighFPSFixes) return;
 
     DWORD addr_AnimTrackerUpdate = GetAddress(Addr::AnimTrackerUpdate);
 
+    QueryPerformanceFrequency(&clientTimerFrequency);
     AnimTrackerAdvance = reinterpret_cast<decltype(AnimTrackerAdvance)>(MemoryHelper::ResolveRelativeAddress(addr_AnimTrackerUpdate, 0x36));
     HookHelper::ApplyHook((void*)addr_AnimTrackerUpdate, &AnimTrackerUpdate_Hook, (LPVOID*)&AnimTrackerUpdate, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::TimerListUpdate), &TimerListUpdate_Hook, (LPVOID*)&TimerListUpdate, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::TimerUpdate), &TimerUpdate_Hook, (LPVOID*)&TimerUpdate, g_State.CurrentFEARGame == FEAR);
 }

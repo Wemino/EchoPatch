@@ -39,6 +39,7 @@ static constexpr float BASE_WIDTH = 1024.0f;
 static constexpr float BASE_HEIGHT = 768.0f;
 static constexpr float TARGET_FRAME_TIME = 1.0f / 60.0f;
 static constexpr float MIN_TARGET_FRAME_TIME = 0.016f;
+static constexpr float NODE_TRACKER_MIN_ANGLE = 0.000001f;
 
 // FovY and FovYWidescreen of the game
 static constexpr float DEFAULT_FOV = 70.0f;

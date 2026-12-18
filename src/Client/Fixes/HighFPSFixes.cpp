@@ -49,6 +49,14 @@ struct PositionSample
 };
 static std::deque<PositionSample> gotoNodePositions;
 
+struct EffectTickEntry
+{
+	double lastTime;
+	double remainder;
+};
+static std::unordered_map<int, EffectTickEntry> effectTickCache;
+static double effectTickCachePruneTime = 0.0;
+
 // ======================
 // HighFPSFixes
 // ======================
@@ -632,6 +640,38 @@ static void __fastcall UpdateDuck_Hook(int thisPtr, int)
 	if (!isDucking && *reinterpret_cast<float*>(thisPtr + 0x10C) == 0.0f)
 	{
 		*reinterpret_cast<bool*>(thisPtr + 0x108) = false;
+	}
+}
+
+static int __cdecl EffectElapsedTicks(int effect, float elapsedTime)
+{
+	double currentTime = g_State.totalRealTime;
+	EffectTickEntry& entry = effectTickCache.try_emplace(effect, EffectTickEntry{ currentTime, 0.0 }).first->second;
+	double ticks = elapsedTime * 10000.0 + entry.remainder;
+	int elapsedTicks = static_cast<int>(ticks);
+	entry.remainder = ticks - elapsedTicks;
+	entry.lastTime = currentTime;
+
+	if (currentTime - effectTickCachePruneTime > 1.0)
+	{
+		std::erase_if(effectTickCache, [currentTime](const auto& cached) { return currentTime - cached.second.lastTime > 1.0; });
+		effectTickCachePruneTime = currentTime;
+	}
+
+	return elapsedTicks;
+}
+
+// Replaces 'fmul 10000.0' and '__ftol2' in 'CSnowFX' and 'CScatterFX', st0 = elapsed seconds and esi = effect
+static __declspec(naked) void EffectElapsedTicks_Hook()
+{
+	__asm
+	{
+		sub esp, 4
+		fstp dword ptr [esp]
+		push esi
+		call EffectElapsedTicks
+		add esp, 8
+		ret
 	}
 }
 

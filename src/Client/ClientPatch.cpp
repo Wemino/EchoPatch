@@ -32,6 +32,9 @@ static void ApplyHighFPSFixesClientPatch()
 	DWORD addr_UpdateGotoNodeMovement = ScanModuleSignature(g_State.GameClient, "A1 ?? ?? ?? ?? 83 EC 30 56 57 8B B8 20 06 00 00 85 FF 8B F1 0F 84", "UpdateGotoNodeMovement");
 	DWORD addr_UpdateDuck = ScanModuleSignature(g_State.GameClient, "51 A1 ?? ?? ?? ?? 53 56 8B F1 8B 48 14 8A 41 30 33 DB 3A C3 0F 85", "UpdateDuck");
 	DWORD addr_CameraSmoothingStart = ScanModuleSignature(g_State.GameClient, "D8 4C 24 0C D8 5C 24 18 DF E0 F6 C4 41 7A", "CameraSmoothingStart");
+	DWORD addr_NodeTrackerMinAngle = ScanModuleSignature(g_State.GameClient, "D9 04 24 D8 1D ?? ?? ?? ?? DF E0 F6 C4 05 7A 0E 8B 01 89 02 8B 49 04 89 4A 04 8B C2 59 C3", "NodeTrackerMinAngle");
+	DWORD addr_ScatterFXTicks = ScanModuleSignature(g_State.GameClient, "8B C8 E8 ?? ?? ?? ?? D8 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 01 86 ?? ?? 00 00", "ScatterFXTicks");
+	DWORD addr_SnowFXTicks = ScanModuleSignature(g_State.GameClient, "D9 44 24 04 D8 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 96 ?? ?? 00 00 03 D0 8B CE 89 96", "SnowFXTicks");
     addr_GetMaxRecentVelocityMag = MemoryHelper::ResolveRelativeAddress(addr_GetMaxRecentVelocityMag, 0xC);
 
     if (addr_SurfaceJumpImpulse == 0 ||
@@ -51,7 +54,10 @@ static void ApplyHighFPSFixesClientPatch()
 		addr_UpdatePushers == 0 ||
 		addr_UpdateGotoNodeMovement == 0 ||
 		addr_UpdateDuck == 0 ||
-		addr_CameraSmoothingStart == 0) {
+		addr_CameraSmoothingStart == 0 ||
+		addr_NodeTrackerMinAngle == 0 ||
+		addr_ScatterFXTicks == 0 ||
+		addr_SnowFXTicks == 0) {
         return;
     }
 
@@ -78,6 +84,13 @@ static void ApplyHighFPSFixesClientPatch()
     MemoryHelper::MakeNOP(addr_TurningPerturbRate + 0xB, 3);
 	MemoryHelper::WriteMemory<uint8_t>(addr_CameraSmoothingStart + 0xC, 0x01);
 	g_State.isClientSlowMoTracked = true;
+
+	MemoryHelper::MakeCALL(addr_ScatterFXTicks + 0x7, reinterpret_cast<uintptr_t>(&EffectElapsedTicks_Hook));
+	MemoryHelper::MakeNOP(addr_ScatterFXTicks + 0xC, 6);
+	MemoryHelper::MakeCALL(addr_SnowFXTicks + 0x4, reinterpret_cast<uintptr_t>(&EffectElapsedTicks_Hook));
+	MemoryHelper::MakeNOP(addr_SnowFXTicks + 0x9, 6);
+
+	MemoryHelper::WriteMemory<DWORD>(addr_NodeTrackerMinAngle + 0x5, (DWORD)&NODE_TRACKER_MIN_ANGLE);
 }
 
 static void ApplyMouseAimMultiplierClientPatch()

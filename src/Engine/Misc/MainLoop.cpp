@@ -39,6 +39,8 @@ static int __fastcall MainGameLoop_Hook(int thisPtr, int)
 
     if (HighFPSFixes)
     {
+        clientTimerMgr = thisPtr + 0x5D4;
+
         if (auto* pTimingStruct = *reinterpret_cast<void**>(thisPtr + 0x5D0))
         {
             g_State.simulationFrameTime = *reinterpret_cast<float*>(static_cast<char*>(pTimingStruct) + 0x2C);

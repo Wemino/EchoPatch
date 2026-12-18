@@ -10,6 +10,8 @@ enum class Addr
 
 	// HighFPSFixes
 	AnimTrackerUpdate,
+	TimerListUpdate,
+	TimerUpdate,
 
 	// HavokPhysicsFix
 	PhysicsSimUpdate,
@@ -188,6 +190,8 @@ namespace
 
 		// HighFPSFixes
 		/* AnimTrackerUpdate                */ {   0x16B0,   0x16B0,   0x2FA0,   0x2FA0 },
+		/* TimerListUpdate                  */ {  0x19DF0,  0x19F10,  0x260F0,  0x262C0 },
+		/* TimerUpdate                      */ {  0x19E20,  0x19F40,  0x26120,  0x262F0 },
 
 		// HavokPhysicsFix
 		/* PhysicsSimUpdate                 */ {  0x4D100,  0x4D220,  0x6B330,  0x6BFA0 },

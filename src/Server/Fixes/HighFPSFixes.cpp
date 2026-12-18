@@ -332,6 +332,7 @@ static void ApplyHighFPSFixesServerPatch()
     DWORD addr_TriggerObjectTouch = ScanModuleSignature(g_State.GameServer, "53 55 57 8B 7C 24 10 57 8B E9 E8 ?? ?? ?? ?? 84 C0 57 0F 95", "TriggerObjectTouch");
     DWORD addr_AITargetUpdatePush = ScanModuleSignature(g_State.GameServer, "D9 41 ?? 83 EC 0C D8 1D ?? ?? ?? ?? DF E0 F6 C4 41 0F 85 ?? ?? ?? ?? 8B 51 04 8D 82", "AITargetUpdatePush");
     DWORD addr_AIFacePos = ScanModuleSignature(g_State.GameServer, "D9 44 24 08 D8 4C 24 08 DE C1 D9 54 24 04 D8 1D", "AIFacePos");
+    DWORD addr_NodeTrackerMinAngle = ScanModuleSignature(g_State.GameServer, "D9 04 24 D8 1D ?? ?? ?? ?? DF E0 F6 C4 05 7A 0E 8B 01 89 02 8B 49 04 89 4A 04 8B C2 59 C3", "NodeTrackerMinAngle");
 
     if (addr_CheckForSever == 0 || 
         addr_AI_SetNextServerUpdate == 0 || 
@@ -344,7 +345,8 @@ static void ApplyHighFPSFixesServerPatch()
         addr_DamageStructDoDamage == 0 || 
         addr_TriggerObjectTouch == 0 || 
         addr_AITargetUpdatePush == 0 ||
-        addr_AIFacePos == 0)
+        addr_AIFacePos == 0 ||
+        addr_NodeTrackerMinAngle == 0)
         return;
 
     HookHelper::ApplyHookReplaceable((void*)addr_CheckForSever, &CheckForSever_Hook, (LPVOID*)&CheckForSever);
@@ -364,4 +366,5 @@ static void ApplyHighFPSFixesServerPatch()
     HookHelper::ApplyHookReplaceable((void*)addr_TriggerObjectTouch, &TriggerObjectTouch_Hook, (LPVOID*)&TriggerObjectTouch);
     HookHelper::ApplyHookReplaceable((void*)addr_AITargetUpdatePush, &AITargetUpdatePush_Hook, (LPVOID*)&AITargetUpdatePush);
     MemoryHelper::WriteMemory<DWORD>(addr_AIFacePos + 0x10, (DWORD)&aiFacePosMinDistSqr);
+    MemoryHelper::WriteMemory<DWORD>(addr_NodeTrackerMinAngle + 0x5, (DWORD)&NODE_TRACKER_MIN_ANGLE);
 }
