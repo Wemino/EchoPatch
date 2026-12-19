@@ -90,6 +90,7 @@ struct GlobalState
 	UINT displayHeight = 0;
 	UINT refreshRate = 0;
 	bool isWindowed = false;
+	bool isBorderless = false;
 	bool isVsyncEnabled = false;
 
 	// ======================
@@ -341,6 +342,7 @@ float SmallTextCustomScalingFactor = 0;
 int AutoResolution = 0;
 bool DisableLetterbox = false;
 bool ForceWindowed = false;
+bool ForceBorderlessFullscreen = false;
 bool WindowStylePerMode = false;
 bool DisplayModeMenuOption = false;
 bool FixDPIScaling = false;

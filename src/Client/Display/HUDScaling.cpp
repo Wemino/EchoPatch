@@ -105,13 +105,12 @@ static float* __stdcall GetRectF_Hook(DWORD* a1, int Record, char* Attribute, in
 {
 	float* result = GetRectF(a1, Record, Attribute, a4);
 
-	if (!Record || HashHelper::FNV1aRuntime(Attribute) != HashHelper::HUDHashes::AdditionalRect)
+	if (!Record || strcmp(Attribute, "AdditionalRect") != 0)
 		return result;
 
 	const char* hudRecordString = *reinterpret_cast<const char**>(Record);
-	const uint32_t elemHash = HashHelper::FNV1aRuntime(hudRecordString);
 
-	if (elemHash == HashHelper::HUDHashes::HUDSlowMo2 || elemHash == HashHelper::HUDHashes::HUDFlashlight || elemHash == HashHelper::HUDHashes::HUDDialogue)
+	if (strcmp(hudRecordString, "HUDSlowMo2") == 0 || strcmp(hudRecordString, "HUDFlashlight") == 0 || strcmp(hudRecordString, "HUDDialogue") == 0)
 	{
 		result[0] *= g_State.scalingFactor;
 		result[1] *= g_State.scalingFactor;
@@ -132,9 +131,8 @@ static int __fastcall DBGetRecord_Hook(int thisPtr, int, int Record, char* Attri
 		return hAttribute;
 
 	const char* hudRecordString = *reinterpret_cast<const char**>(Record);
-	const uint32_t attrHash = HashHelper::FNV1aRuntime(Attribute);
 
-	if (attrHash == HashHelper::HUDHashes::TextSize)
+	if (strcmp(Attribute, "TextSize") == 0)
 	{
 		auto it = g_State.textDataMap.find(hudRecordString);
 		if (it != g_State.textDataMap.end())
@@ -148,36 +146,35 @@ static int __fastcall DBGetRecord_Hook(int thisPtr, int, int Record, char* Attri
 			pendingDBScale = { hAttribute, -1, scalingFactor };
 		}
 	}
-	else if (attrHash == HashHelper::HUDHashes::AdditionalFloat)
+	else if (strcmp(Attribute, "AdditionalFloat") == 0)
 	{
-		const uint32_t elemHash = HashHelper::FNV1aRuntime(hudRecordString);
-		if (elemHash == HashHelper::HUDHashes::HUDSlowMo2 || elemHash == HashHelper::HUDHashes::HUDFlashlight)
+		if (strcmp(hudRecordString, "HUDSlowMo2") == 0 || strcmp(hudRecordString, "HUDFlashlight") == 0)
 		{
 			pendingDBScale = { hAttribute, 0, g_State.scalingFactor };
 		}
 	}
 	// HUDHealth medkit prompt
-	else if (attrHash == HashHelper::HUDHashes::AdditionalInt && HashHelper::FNV1aRuntime(hudRecordString) == HashHelper::HUDHashes::HUDHealth)
+	else if (strcmp(Attribute, "AdditionalInt") == 0 && strcmp(hudRecordString, "HUDHealth") == 0)
 	{
 		pendingDBScale = { hAttribute, 2, g_State.scalingFactor };
 	}
 	// HUDScores columns widths and header text size
-	else if (attrHash == HashHelper::HUDHashes::AdditionalInt && HashHelper::FNV1aRuntime(hudRecordString) == HashHelper::HUDHashes::HUDScores)
+	else if (strcmp(Attribute, "AdditionalInt") == 0 && strcmp(hudRecordString, "HUDScores") == 0)
 	{
 		pendingDBScale = { hAttribute, -1, g_State.scalingFactorScores };
 	}
 	// HUDRespawn timer and penalty text sizes
-	else if (attrHash == HashHelper::HUDHashes::AdditionalInt && HashHelper::FNV1aRuntime(hudRecordString) == HashHelper::HUDHashes::HUDRespawn)
+	else if (strcmp(Attribute, "AdditionalInt") == 0 && strcmp(hudRecordString, "HUDRespawn") == 0)
 	{
 		pendingDBScale = { hAttribute, -1, g_State.scalingFactor };
 	}
 	// HUDControlPointBar meters and icon rectangles
-	else if (attrHash == HashHelper::HUDHashes::AdditionalRect && HashHelper::FNV1aRuntime(hudRecordString) == HashHelper::HUDHashes::HUDControlPointBar)
+	else if (strcmp(Attribute, "AdditionalRect") == 0 && strcmp(hudRecordString, "HUDControlPointBar") == 0)
 	{
 		pendingDBScale = { hAttribute, -1, g_State.scalingFactor };
 	}
 	// Nav markers range, its texture is made at this size
-	else if (attrHash == HashHelper::HUDHashes::NavMarkerTextSize && g_State.isInitializingNavMarkers)
+	else if (strcmp(Attribute, "Text Size") == 0 && g_State.isInitializingNavMarkers)
 	{
 		pendingDBScale = { hAttribute, -1, g_State.scalingFactor };
 	}
@@ -239,16 +236,15 @@ static const char* __fastcall DBGetString_Hook(int thisPtr, int, int hAttribute,
 static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
 {
 	const char* sliderName = *reinterpret_cast<const char**>(thisPtr + 8);
-	const uint32_t nameHash = HashHelper::FNV1aRuntime(sliderName);
 
 	if (HUDScaling)
 	{
-		if (nameHash == HashHelper::StringHashes::IDS_HELP_PICKUP_MSG_DUR)
+		if (strcmp(sliderName, "IDS_HELP_PICKUP_MSG_DUR") == 0)
 		{
 			crosshairSliderUpdated = false;
 		}
 
-		if (nameHash == HashHelper::StringHashes::ScreenCrosshair_Size_Help && !crosshairSliderUpdated && g_State.scalingFactorCrosshair > 1.0f)
+		if (strcmp(sliderName, "ScreenCrosshair_Size_Help") == 0 && !crosshairSliderUpdated && g_State.scalingFactorCrosshair > 1.0f)
 		{
 			float unscaledIndex = nPos / g_State.scalingFactorCrosshair;
 			int newIndex = static_cast<int>((unscaledIndex / 2.0f) + 0.5f) * 2;
@@ -259,7 +255,7 @@ static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
 
 	if (SDLGamepadSupport && !g_State.isBuildingCScreenJoystick)
 	{
-		if (nameHash == HashHelper::StringHashes::IDS_HELP_CONTROLLER_SENSITIVITY)
+		if (strcmp(sliderName, "IDS_HELP_CONTROLLER_SENSITIVITY") == 0)
 		{
 			float newValue = nPos / 25.0f;
 			if (newValue != GPadAimSensitivity)
@@ -270,7 +266,7 @@ static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_EDGE_ACCELERATION)
+		else if (strcmp(sliderName, "IDS_HELP_EDGE_ACCELERATION") == 0)
 		{
 			float newValue = (nPos / 100.0f) * 1.4f + 1.0f;
 			if (newValue != GPadAimEdgeMultiplier)
@@ -281,7 +277,7 @@ static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_GYRO_SENSITIVITY)
+		else if (strcmp(sliderName, "IDS_HELP_GYRO_SENSITIVITY") == 0)
 		{
 			float newValue = nPos / 50.0f;
 			if (newValue != GyroSensitivity)
@@ -292,7 +288,7 @@ static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_GYRO_SMOOTHING)
+		else if (strcmp(sliderName, "IDS_HELP_GYRO_SMOOTHING") == 0)
 		{
 			float newValue = nPos / 1000.0f;
 			if (newValue != GyroSmoothing)
@@ -303,7 +299,7 @@ static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_HOLD_DURATION)
+		else if (strcmp(sliderName, "IDS_HELP_HOLD_DURATION") == 0)
 		{
 			ScreenJoystickHook::OnHoldDurationChanged(nPos);
 		}
@@ -315,11 +311,10 @@ static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
 static void __fastcall CycleCtrlSetSelIndex_Hook(int thisPtr, int, unsigned __int8 index)
 {
 	const char* cycleName = *reinterpret_cast<const char**>(thisPtr + 8);
-	const uint32_t nameHash = HashHelper::FNV1aRuntime(cycleName);
 
 	if (SDLGamepadSupport && !g_State.isBuildingCScreenJoystick)
 	{
-		if (nameHash == HashHelper::StringHashes::IDS_HELP_RUMBLE)
+		if (strcmp(cycleName, "IDS_HELP_RUMBLE") == 0)
 		{
 			bool newValue = (index == 1);
 			if (newValue != RumbleEnabled)
@@ -330,7 +325,7 @@ static void __fastcall CycleCtrlSetSelIndex_Hook(int thisPtr, int, unsigned __in
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_GYRO_ENABLED)
+		else if (strcmp(cycleName, "IDS_HELP_GYRO_ENABLED") == 0)
 		{
 			bool newValue = (index == 1);
 			if (newValue != GyroEnabled)
@@ -341,7 +336,7 @@ static void __fastcall CycleCtrlSetSelIndex_Hook(int thisPtr, int, unsigned __in
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_GYRO_TYPE)
+		else if (strcmp(cycleName, "IDS_HELP_GYRO_TYPE") == 0)
 		{
 			if (index != GyroAimingMode)
 			{
@@ -350,7 +345,7 @@ static void __fastcall CycleCtrlSetSelIndex_Hook(int thisPtr, int, unsigned __in
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_GYRO_PERSISTENCE_ENABLED)
+		else if (strcmp(cycleName, "IDS_HELP_GYRO_PERSISTENCE_ENABLED") == 0)
 		{
 			bool newValue = (index == 1);
 			if (newValue != GyroCalibrationPersistence)
@@ -361,7 +356,7 @@ static void __fastcall CycleCtrlSetSelIndex_Hook(int thisPtr, int, unsigned __in
 				IniHelper::Save();
 			}
 		}
-		else if (nameHash == HashHelper::StringHashes::IDS_HELP_TOUCHPAD)
+		else if (strcmp(cycleName, "IDS_HELP_TOUCHPAD") == 0)
 		{
 			bool newValue = (index == 1);
 			if (newValue != TouchpadEnabled)

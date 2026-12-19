@@ -9,7 +9,7 @@ static bool isLoadingWorld = false;
 
 static constexpr float DEFAULT_MIPMAP_BIAS = -0.25f;
 
-static std::vector<uint32_t> sharpTexturePaths;
+static std::vector<std::string> sharpTexturePaths;
 
 namespace TextureHelper
 {
@@ -202,7 +202,7 @@ static int __fastcall LoadWorld_Hook(BYTE* thisPtr, int, int a2, int a3)
 
 static bool IsSharpTexturePath(const char* path)
 {
-    return std::binary_search(sharpTexturePaths.begin(), sharpTexturePaths.end(), HashHelper::FNV1aRuntime(path));
+    return std::binary_search(sharpTexturePaths.begin(), sharpTexturePaths.end(), path);
 }
 
 static void MarkSharpTexture(void* d3dTexture, const char* path)
@@ -215,11 +215,10 @@ static void MarkSharpTexture(void* d3dTexture, const char* path)
         g_State.sharpTextures.insert(it, d3dTexture);
     }
 
-    uint32_t pathHash = HashHelper::FNV1aRuntime(path);
-    auto itPath = std::lower_bound(sharpTexturePaths.begin(), sharpTexturePaths.end(), pathHash);
-    if (itPath == sharpTexturePaths.end() || *itPath != pathHash)
+    auto itPath = std::lower_bound(sharpTexturePaths.begin(), sharpTexturePaths.end(), path);
+    if (itPath == sharpTexturePaths.end() || *itPath != path)
     {
-        sharpTexturePaths.insert(itPath, pathHash);
+        sharpTexturePaths.insert(itPath, path);
     }
 }
 

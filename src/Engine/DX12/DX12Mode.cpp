@@ -306,9 +306,6 @@ static void ApplyDX12Mode()
     FixNvidiaShadowCorruption = false;
     ReduceTextureMemory = false;
 
-    // DX12 mode turns the 'Windowed' change of a reset into DXGI fullscreen transitions
-    DisplayModeMenuOption = false;
-
     // The adapter identifier of DX12 mode matches no device of DxDiag, the game's own detection would find 0MB
     FastVRAMDetection = true;
 }

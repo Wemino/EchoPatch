@@ -118,6 +118,9 @@ enum class Addr
 	InitializePresentationParameters,
 	Direct3D,
 
+	// WindowStylePerMode
+	InitRender,
+
 	// DisablePunkBuster
 	PunkBusterRet,
 	PunkBusterZero,
@@ -301,6 +304,9 @@ namespace
 		// MaxFPS
 		/* InitializePresentationParameters */ {  0xF8B80,  0xF8CA0, 0x18F2B0, 0x1908D0 },
 		/* Direct3D                         */ { 0x177190, 0x177190, 0x21C170, 0x21E1D0 },
+
+		// WindowStylePerMode
+		/* InitRender                       */ {  0x844F0,  0x84610,  0xB8EC0,  0xB9F10 },
 
 		// DisablePunkBuster
 		/* PunkBusterRet                    */ { 0x139B60, 0x139C80, 0x17CDB0, 0x17E2E0 },

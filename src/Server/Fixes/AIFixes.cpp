@@ -143,6 +143,39 @@ static void __fastcall AllyDisturbanceActivate_Hook(int thisPtr, int, int pAI)
         TargetSelectTargetObject(thisPtr, pAI, fact);
 }
 
+// The save holds the class type of the current activity, 'm_apAIActivities' is sorted by priority
+static void __cdecl AISquadLoadActivity(int squad, int activityType)
+{
+    int curActivity = 0;
+
+    for (int i = 0; i < 5; i++)
+    {
+        int activity = *(int*)(squad + 0x170 + i * 0x4); // 'm_apAIActivities'
+
+        // 'CAIActivityAbstract::GetActivityClassType'
+        if (reinterpret_cast<int(__thiscall*)(int)>(*(DWORD*)(*(DWORD*)activity + 0x8))(activity) == activityType)
+        {
+            curActivity = activity;
+            break;
+        }
+    }
+
+    *(int*)(squad + 0x16C) = curActivity; // 'm_pCurActivity'
+}
+
+// Replaces 'm_pCurActivity = m_apAIActivities[eCurrentActivityID]' in 'CAISquad::Load', eax = class type and edi = squad
+static __declspec(naked) void AISquadLoadActivity_Hook()
+{
+    __asm
+    {
+        push eax
+        push edi
+        call AISquadLoadActivity
+        add esp, 8
+        ret
+    }
+}
+
 static void ApplyAIFixesServerPatch()
 {
     if (!AIFixes || g_State.CurrentFEARGame == FEARMP) return;
@@ -151,11 +184,13 @@ static void ApplyAIFixesServerPatch()
     DWORD addr_AllyDisturbanceActivate = ScanModuleSignature(g_State.GameServer, "56 8B 74 24 08 56 E8 ?? ?? ?? ?? 85 F6 74 58 8B 8E ?? ?? 00 00 57 E8", "AllyDisturbanceActivate");
     DWORD addr_DamagerTargetFact = ScanModuleSignature(g_State.GameServer, "E8 ?? ?? ?? ?? 83 C4 04 F6 D8 68 00 00 80 3F 8D 4C 24 24 1B C0 83 E0 FA 83 C0 07 8B F0 56 89 74 24 20 E8 ?? ?? ?? ?? 68 00 00 80 3F 55 8D 4C 24 28 E8 ?? ?? ?? ?? 8B 8B ?? ?? 00 00 8D 54 24 20 52 E8 ?? ?? ?? ?? 85 C0 75 73 8B 8B ?? ?? 00 00 56 E8 ?? ?? ?? ?? 8B F0 68 00 00 80 3F 55 8B CE E8 ?? ?? ?? ?? 8D 44 24 1C 50 8D 4C 24 18 51 8B CF E8 ?? ?? ?? ?? 8B 54 24 1C 8B 44 24 14 6A 00 52 50 8B CE E8 ?? ?? ?? ?? 68 00 00 80 3F 8B CF E8 ?? ?? ?? ?? 50 8B CE E8 ?? ?? ?? ?? 68 00 00 80 3F 6A 00 8B CE E8 ?? ?? ?? ?? 68 00 00 80 3F 6A 00 8B CE E8 ?? ?? ?? ?? 8B 74 24 18 83 FE 01 8B 4C 24 10 5D 57 53 75 07 E8 ?? ?? ?? ?? EB 05 E8", "DamagerTargetFact");
     DWORD addr_TargetSelectTargetObject = ScanModuleSignature(g_State.GameServer, "56 8B 74 24 08 85 F6 0F 84 93 00 00 00 53 8B 5C 24 10 85 DB 0F 84 85 00 00 00 57 8B CB E8 ?? ?? ?? ?? 8B F8 8D 44 24 14 50 8D 4C 24 14 51 8B CB E8 ?? ?? ?? ?? 8B 96 ?? ?? 00 00 C7 82 ?? ?? 00 00 40 00 00 00 8B 86 ?? ?? 00 00 8B 4C 24 10 89 88 ?? ?? 00 00 8B 96 ?? ?? 00 00 8B 44 24 14 89 82 ?? ?? 00 00 8B 0D ?? ?? ?? ?? 8B 11 8B 9E ?? ?? 00 00 FF 92 ?? ?? 00 00 DD 9B ?? ?? 00 00 8B B6 ?? ?? 00 00 8B 46 ?? 83 C6 ?? 3B F8", "TargetSelectTargetObject");
+    DWORD addr_AISquadLoadActivity = ScanModuleSignature(g_State.GameServer, "83 F8 FF 75 0C C7 87 6C 01 00 00 00 00 00 00 EB 0D 8B 84 87 70 01 00 00 89 87 6C 01 00 00", "AISquadLoadActivity");
 
     if (addr_AllyDisturbanceValidatePreconditions == 0 ||
         addr_AllyDisturbanceActivate == 0 ||
         addr_DamagerTargetFact == 0 ||
-        addr_TargetSelectTargetObject == 0)
+        addr_TargetSelectTargetObject == 0 ||
+        addr_AISquadLoadActivity == 0)
         return;
 
     aiWorkingMemoryOffset = MemoryHelper::ReadMemory<int>(addr_AllyDisturbanceValidatePreconditions + 0xB);
@@ -184,4 +219,6 @@ static void ApplyAIFixesServerPatch()
 
     MemoryHelper::MakeJMP(addr_AllyDisturbanceValidatePreconditions, reinterpret_cast<uintptr_t>(&AllyDisturbanceValidatePreconditions_Hook));
     MemoryHelper::MakeJMP(addr_AllyDisturbanceActivate, reinterpret_cast<uintptr_t>(&AllyDisturbanceActivate_Hook));
+    MemoryHelper::MakeCALL(addr_AISquadLoadActivity + 0x11, reinterpret_cast<uintptr_t>(&AISquadLoadActivity_Hook));
+    MemoryHelper::MakeNOP(addr_AISquadLoadActivity + 0x16, 8);
 }

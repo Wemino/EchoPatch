@@ -23,23 +23,17 @@ static bool __fastcall CPlayerInventory_UseGear_Hook(int* thisPtr, int, int hGea
 
         if (gearName)
         {
-            uint32_t hash = HashHelper::FNV1aRuntime(gearName);
-
-            switch (hash)
+            if (strcmp(gearName, "Armor Light SP") == 0 || strcmp(gearName, "MedKit") == 0)
             {
-                case HashHelper::GearHashes::ArmorLightSP:
-                case HashHelper::GearHashes::Medkit:
-                    SetGamepadRumble(20000, 22000, 150, 2);
-                    break;
-
-                case HashHelper::GearHashes::HealthMax:
-                case HashHelper::GearHashes::SlowMoMax:
-                    SetGamepadRumble(55000, 45000, 300, 2);
-                    break;
-
-                default:
-                    SetGamepadRumble(15000, 22000, 150, 2);
-                    break;
+                SetGamepadRumble(20000, 22000, 150, 2);
+            }
+            else if (strcmp(gearName, "HealthMax") == 0 || strcmp(gearName, "SlowMoMax") == 0)
+            {
+                SetGamepadRumble(55000, 45000, 300, 2);
+            }
+            else
+            {
+                SetGamepadRumble(15000, 22000, 150, 2);
             }
         }
     }

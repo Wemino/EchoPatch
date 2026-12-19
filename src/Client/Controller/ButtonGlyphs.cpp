@@ -256,7 +256,7 @@ static void ResolveGlyphString(GlyphString& glyphString)
 		else if (c >= INPUT_STRING_CHAR && c < INPUT_STRING_CHAR + std::size(inputStrings))
 		{
 			const char* id = inputStrings[c - INPUT_STRING_CHAR];
-			const wchar_t* text = ShouldShowControllerPrompts() ? GetControllerString(HashHelper::FNV1aRuntime(id)) : nullptr;
+			const wchar_t* text = ShouldShowControllerPrompts() ? GetControllerString(id) : nullptr;
 
 			if (!text && LoadGameString && stringDatabase)
 				text = LoadGameString(stringDatabase, (char*)id);

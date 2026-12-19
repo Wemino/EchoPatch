@@ -11,7 +11,7 @@ namespace ScreenDisplayHook
 
     // Local settings
     static uint8_t g_FPSLimitSelection = 0;
-    static bool g_DisplayModeSelection = false;
+    static uint8_t g_DisplayModeSelection = 0;
 
     struct ToggleCreate
     {
@@ -22,6 +22,7 @@ namespace ScreenDisplayHook
     static void(__thiscall* CScreenDisplay_OnFocus)(int*, bool) = nullptr;
     static int* (__thiscall* AddToggleByName)(int*, const wchar_t*, ToggleCreate, bool, const char*, uint32_t) = nullptr;
     static DWORD* (__stdcall* LayoutDBGetRect)(DWORD*, int, const char*, uint32_t) = nullptr;
+    static void(__thiscall* InterfaceMgrScreenDimsChanged)(int) = nullptr;
 
     // CScreenDisplay::m_bEscape
     static constexpr int SCREEN_DISPLAY_ESCAPE_OFFSET = 0x1C4;
@@ -35,6 +36,11 @@ namespace ScreenDisplayHook
     static constexpr int GS_SCREEN = 6;
     static constexpr int GS_PAUSED = 7;
 
+    // Entries of the "Display Mode" cycle
+    static constexpr uint8_t DISPLAY_MODE_FULLSCREEN = 0;
+    static constexpr uint8_t DISPLAY_MODE_BORDERLESS = 1;
+    static constexpr uint8_t DISPLAY_MODE_WINDOWED = 2;
+
     // 'FrameRect' of the display options
     static constexpr uint32_t FRAME_RECT_FRAME = 0;
     static constexpr uint32_t FRAME_RECT_GAMMA_IMAGE = 1;
@@ -43,7 +49,7 @@ namespace ScreenDisplayHook
     static int s_addedHeight = 0;
     static int s_frameBottom = 0;
     static int* s_fpsLimitCycle = nullptr;
-    static int* s_displayModeToggle = nullptr;
+    static int* s_displayModeCycle = nullptr;
     static bool s_isScreenFocused = false;
     static bool s_isDisplayModeSwitchPending = false;
 
@@ -137,45 +143,86 @@ namespace ScreenDisplayHook
     static bool CanSwitchDisplayMode()
     {
         int interfaceMgr = InterfaceMgr_Addr ? MemoryHelper::ReadMemory<int>(InterfaceMgr_Addr) : 0;
-        if (!interfaceMgr || !LTClient_Addr || g_State.isConsoleOpen)
+        if (!interfaceMgr || !LTClient_Addr || !InterfaceMgrScreenDimsChanged || g_State.isConsoleOpen)
             return false;
 
         int gameState = *reinterpret_cast<int*>(interfaceMgr + INTERFACE_MGR_GAME_STATE_OFFSET);
         return gameState == GS_PLAYING || gameState == GS_MENU || gameState == GS_SCREEN || gameState == GS_PAUSED;
     }
 
+    // Borderless fullscreen is a windowed device in a window covering the screen
+    static uint8_t GetDisplayMode()
+    {
+        if (!g_State.isWindowed)
+            return DISPLAY_MODE_FULLSCREEN;
+
+        return g_State.isBorderless ? DISPLAY_MODE_BORDERLESS : DISPLAY_MODE_WINDOWED;
+    }
+
+    // Alt+Enter switches between windowed mode and the last fullscreen mode
+    static uint8_t GetSwitchedDisplayMode(uint8_t displayMode)
+    {
+        if (displayMode != DISPLAY_MODE_WINDOWED)
+            return DISPLAY_MODE_WINDOWED;
+
+        return ForceBorderlessFullscreen ? DISPLAY_MODE_BORDERLESS : DISPLAY_MODE_FULLSCREEN;
+    }
+
     static void OnDisplayModeChanged()
     {
+        // The interface keeps the screen size of the previous mode, borderless fullscreen renders at the screen size
+        InterfaceMgrScreenDimsChanged(MemoryHelper::ReadMemory<int>(InterfaceMgr_Addr));
+
         // The game clips the cursor to the window in fullscreen and never releases the clip
         if (g_State.isWindowed)
         {
             ClipCursor(NULL);
         }
 
-        IniHelper::iniReader["Display"]["ForceWindowed"] = g_State.isWindowed ? "1" : "0";
+        uint8_t displayMode = GetDisplayMode();
+        if (displayMode != DISPLAY_MODE_WINDOWED)
+        {
+            ForceBorderlessFullscreen = displayMode == DISPLAY_MODE_BORDERLESS;
+            IniHelper::iniReader["Display"]["ForceBorderlessFullscreen"] = ForceBorderlessFullscreen ? "1" : "0";
+        }
+
+        IniHelper::iniReader["Display"]["ForceWindowed"] = displayMode == DISPLAY_MODE_WINDOWED ? "1" : "0";
         IniHelper::Save();
     }
 
-    static void AddDisplayModeToggle(int* screen, const ToggleCreate& vsyncCreate)
+    static void AddDisplayModeCycle(int* screen, const ToggleCreate& vsyncCreate)
     {
-        g_DisplayModeSelection = g_State.isWindowed;
+        g_DisplayModeSelection = GetDisplayMode();
 
-        int toggleStruct[16];
-        InitControlStruct(toggleStruct, 16, vsyncCreate.data[7], vsyncCreate.data[8]);
-        toggleStruct[1] = (int)"IDS_HELP_DISPLAY_MODE";
-        toggleStruct[13] = vsyncCreate.data[13];
-        toggleStruct[15] = (int)&g_DisplayModeSelection;
+        // Same size as the V Sync toggle that follows
+        int cycleStruct[15];
+        InitControlStruct(cycleStruct, 15, vsyncCreate.data[7], vsyncCreate.data[8]);
+        cycleStruct[1] = (int)"IDS_HELP_DISPLAY_MODE";
+        cycleStruct[13] = vsyncCreate.data[13];
+        cycleStruct[14] = (int)&g_DisplayModeSelection;
 
         // Font size of the screen
-        int* toggle = CallAddToggleByName(screen, L"Display Mode", toggleStruct, 0);
-        if (!toggle)
+        int* cycle = CallAddCycleByName(screen, L"Display Mode", cycleStruct, 0);
+        if (!cycle)
             return;
 
-        CallAddControl(screen, toggle);
-        CallSetOnString(toggle, L"Windowed");
-        CallSetOffString(toggle, L"Fullscreen");
+        CallAddControl(screen, cycle);
 
-        s_displayModeToggle = toggle;
+        auto vtable = *(uintptr_t*)cycle;
+        AddString_t addStringFn = (AddString_t)(*(uintptr_t*)(vtable + 220));
+        addStringFn(cycle, L"Fullscreen");
+        addStringFn(cycle, L"Fullscreen borderless");
+        addStringFn(cycle, L"Windowed");
+
+        s_displayModeCycle = cycle;
+    }
+
+    static void ApplyDisplayMode(uint8_t displayMode)
+    {
+        g_State.isBorderless = displayMode == DISPLAY_MODE_BORDERLESS;
+        SetConsoleVariableFloat("Windowed", displayMode != DISPLAY_MODE_FULLSCREEN ? 1.0f : 0.0f);
+        RestartRender();
+        OnDisplayModeChanged();
     }
 
     static void RequestDisplayModeSwitch()
@@ -199,15 +246,13 @@ namespace ScreenDisplayHook
         // 'CScreenDisplay' applies its controls in 'OnFocus(false)'
         if (s_isScreenFocused)
         {
-            CallControlUpdateData(s_displayModeToggle, true);
-            g_DisplayModeSelection = !g_DisplayModeSelection;
-            CallControlUpdateData(s_displayModeToggle, false);
+            CallControlUpdateData(s_displayModeCycle, true);
+            g_DisplayModeSelection = GetSwitchedDisplayMode(g_DisplayModeSelection);
+            CallControlUpdateData(s_displayModeCycle, false);
             return;
         }
 
-        SetConsoleVariableFloat("Windowed", g_State.isWindowed ? 0.0f : 1.0f);
-        RestartRender();
-        OnDisplayModeChanged();
+        ApplyDisplayMode(GetSwitchedDisplayMode(GetDisplayMode()));
     }
 
     // =========================================================================
@@ -218,7 +263,7 @@ namespace ScreenDisplayHook
     {
         DWORD* result = LayoutDBGetRect(pRect, hRecord, pszAttribute, nIndex);
 
-        if (!s_isBuildingScreenDisplay || HashHelper::FNV1aRuntime(pszAttribute) != HashHelper::HUDHashes::FrameRect)
+        if (!s_isBuildingScreenDisplay || strcmp(pszAttribute, "FrameRect") != 0)
             return result;
 
         // Left, top, right, bottom
@@ -255,11 +300,11 @@ namespace ScreenDisplayHook
     static int* __fastcall AddToggleByName_Hook(int* thisPtr, int, const wchar_t* pString, ToggleCreate cs, bool bFixed, const char* szFont, uint32_t nFontHeight)
     {
         const char* helpId = reinterpret_cast<const char*>(cs.data[1]);
-        if (s_isBuildingScreenDisplay && helpId && HashHelper::FNV1aRuntime(helpId) == HashHelper::StringHashes::IDS_HELP_VSYNC)
+        if (s_isBuildingScreenDisplay && helpId && strcmp(helpId, "IDS_HELP_VSYNC") == 0)
         {
             if (DisplayModeMenuOption)
             {
-                AddDisplayModeToggle(thisPtr, cs);
+                AddDisplayModeCycle(thisPtr, cs);
             }
 
             if (FPSLimitMenuOption)
@@ -273,7 +318,7 @@ namespace ScreenDisplayHook
 
     static void __fastcall CScreenDisplay_OnFocus_Hook(int* thisPtr, int, bool bFocus)
     {
-        if (!s_fpsLimitCycle && !s_displayModeToggle)
+        if (!s_fpsLimitCycle && !s_displayModeCycle)
         {
             CScreenDisplay_OnFocus(thisPtr, bFocus);
             return;
@@ -287,9 +332,9 @@ namespace ScreenDisplayHook
                 g_FPSLimitSelection = MaxFPSToSelection(GetMaxFPS());
             }
 
-            if (s_displayModeToggle)
+            if (s_displayModeCycle)
             {
-                g_DisplayModeSelection = g_State.isWindowed;
+                g_DisplayModeSelection = GetDisplayMode();
             }
 
             CScreenDisplay_OnFocus(thisPtr, bFocus);
@@ -300,7 +345,7 @@ namespace ScreenDisplayHook
                 s_focusSelection = g_FPSLimitSelection;
             }
 
-            s_isScreenFocused = s_displayModeToggle != nullptr;
+            s_isScreenFocused = s_displayModeCycle != nullptr;
             return;
         }
 
@@ -320,9 +365,10 @@ namespace ScreenDisplayHook
             }
 
             // The renderer reads 'Windowed' when 'OnFocus' restarts it for a new resolution, V Sync or gamma
-            if (s_displayModeToggle && g_DisplayModeSelection != g_State.isWindowed)
+            if (s_displayModeCycle && g_DisplayModeSelection != GetDisplayMode())
             {
-                SetConsoleVariableFloat("Windowed", g_DisplayModeSelection ? 1.0f : 0.0f);
+                SetConsoleVariableFloat("Windowed", g_DisplayModeSelection != DISPLAY_MODE_FULLSCREEN ? 1.0f : 0.0f);
+                g_State.isBorderless = g_DisplayModeSelection == DISPLAY_MODE_BORDERLESS;
                 isDisplayModeChanged = true;
             }
         }
@@ -332,7 +378,9 @@ namespace ScreenDisplayHook
         if (!isApplying)
             return;
 
-        if ((s_fpsLimitCycle && IsRefreshRateOutdated()) || (isDisplayModeChanged && g_State.isWindowed != g_DisplayModeSelection))
+        // A borderless fullscreen change also changes the size of the renderer
+        bool isWindowedSelected = g_DisplayModeSelection != DISPLAY_MODE_FULLSCREEN;
+        if ((s_fpsLimitCycle && IsRefreshRateOutdated()) || (isDisplayModeChanged && (g_State.isWindowed != isWindowedSelected || isScreenSizeForced != g_State.isBorderless)))
         {
             RestartRender();
         }
@@ -356,7 +404,7 @@ namespace ScreenDisplayHook
         int rowCount = (DisplayModeMenuOption ? 1 : 0) + (FPSLimitMenuOption ? 1 : 0);
         s_addedHeight = (fontSize + thisPtr[SCREEN_ITEM_SPACING_INDEX]) * rowCount;
         s_fpsLimitCycle = nullptr;
-        s_displayModeToggle = nullptr;
+        s_displayModeCycle = nullptr;
 
         s_isBuildingScreenDisplay = true;
         bool result = CScreenDisplay_Build(thisPtr);
@@ -376,15 +424,18 @@ namespace ScreenDisplayHook
 
         DWORD addr_CScreenDisplay_Build = ScanModuleSignature(g_State.GameClient, "81 EC 24 01 00 00 53 55 56 57 68 ?? ?? ?? ?? 8B E9 E8 ?? ?? ?? ?? 8B 45 08 8B 0D ?? ?? ?? ?? 8B 31 33 DB 53 53 68", "CScreenDisplay_Build");
         DWORD addr_LayoutDBGetRect = ScanModuleSignature(g_State.GameClient, "8B 31 52 FF 56 58 8B 0D ?? ?? ?? ?? 50 8D 44 24 20 50 FF 96 94 00 00 00 D9 44 24 14 E8", "LayoutDBGetRect");
+        DWORD addr_InterfaceMgrScreenDimsChanged = ScanModuleSignature(g_State.GameClient, "83 EC 10 56 8B F1 8D 4E 10 E8 ?? ?? ?? ?? 8B 86 ?? ?? 00 00 8D 8E ?? ?? 00 00 FF 50", "InterfaceMgrScreenDimsChanged");
 
         if (addr_CScreenDisplay_Build == 0 ||
             addr_LayoutDBGetRect == 0 ||
+            addr_InterfaceMgrScreenDimsChanged == 0 ||
             LTClient_Addr == 0)
         {
             return;
         }
 
         LTDatabase_Addr = MemoryHelper::ReadMemory<uintptr_t>(addr_CScreenDisplay_Build + 0x1B);
+        InterfaceMgrScreenDimsChanged = reinterpret_cast<decltype(InterfaceMgrScreenDimsChanged)>(addr_InterfaceMgrScreenDimsChanged);
 
         HookHelper::ApplyHook((void*)(addr_LayoutDBGetRect - 0x3D), &LayoutDBGetRect_Hook, (LPVOID*)&LayoutDBGetRect);
         HookHelper::ApplyHook((void*)AddToggleByName_Addr, &AddToggleByName_Hook, (LPVOID*)&AddToggleByName);

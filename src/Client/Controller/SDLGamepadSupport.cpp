@@ -316,78 +316,67 @@ static void __fastcall CClientWeaponFire_Hook(DWORD* thisPtr, int)
 		const char* hAmmoData = *(const char**)ptrAmmo;
 		if (hAmmoData)
 		{
-			const uint32_t weaponHash = HashHelper::FNV1aRuntime(hAmmoData);
-
-			switch (weaponHash)
+			if (strcmp(hAmmoData, "Melee_RifleButt") == 0 ||
+				strcmp(hAmmoData, "Melee_JumpKick") == 0 ||
+				strcmp(hAmmoData, "Melee_SlideKick") == 0 ||
+				strcmp(hAmmoData, "Melee_JabRight") == 0 ||
+				strcmp(hAmmoData, "Melee_JabLeft") == 0 ||
+				strcmp(hAmmoData, "Melee_RunKickRight") == 0 ||
+				strcmp(hAmmoData, "Melee_RunKickLeft") == 0)
 			{
-				case HashHelper::WeaponHashes::Melee_RifleButt:
-				case HashHelper::WeaponHashes::Melee_JumpKick:
-				case HashHelper::WeaponHashes::Melee_SlideKick:
-				case HashHelper::WeaponHashes::Melee_JabRight:
-				case HashHelper::WeaponHashes::Melee_JabLeft:
-				case HashHelper::WeaponHashes::Melee_RunKickRight:
-				case HashHelper::WeaponHashes::Melee_RunKickLeft:
-					isDoingMeleeAttack = true;
-					break;
-
-				case HashHelper::WeaponHashes::RemoteDetonator:
-					g_State.isUsingRemoteDetonator = true;
-					break;
-
-				case HashHelper::WeaponHashes::Frag:
-				case HashHelper::WeaponHashes::Proximity:
-				case HashHelper::WeaponHashes::RemoteCharge:
-				case HashHelper::WeaponHashes::DeployableTurretGrenade:
-					SetGamepadRumble(15000, 5000, 100, 2);
-					break;
-
-				case HashHelper::WeaponHashes::SMG:
-					SetGamepadRumble(18000, 25000, 70, 3);
-					break;
-
-				case HashHelper::WeaponHashes::Laser:
-					SetGamepadRumble(10000, 30000, 80, 3);
-					break;
-
-				case HashHelper::WeaponHashes::AssaultRifle:
-					SetGamepadRumble(30000, 20000, 80, 3);
-					break;
-
-				case HashHelper::WeaponHashes::Rifle:
-				case HashHelper::WeaponHashes::AdvancedRifle:
-					SetGamepadRumble(45000, 25000, 100, 3);
-					break;
-
-				case HashHelper::WeaponHashes::Pistol:
-					SetGamepadRumble(35000, 35000, 110, 3);
-					break;
-
-				case HashHelper::WeaponHashes::NailGun:
-					SetGamepadRumble(40000, 50000, 110, 3);
-					break;
-
-				case HashHelper::WeaponHashes::Minigun:
-				case HashHelper::WeaponHashes::Turret_Ceiling:
-					SetGamepadRumble(40000, 45000, 110, 3);
-					break;
-
-				case HashHelper::WeaponHashes::Plasma:
-				case HashHelper::WeaponHashes::ChainLightningGun:
-					SetGamepadRumble(55000, 55000, 220, 3);
-					break;
-
-				case HashHelper::WeaponHashes::Shotgun:
-					SetGamepadRumble(45000, 45000, 250, 3);
-					break;
-
-				case HashHelper::WeaponHashes::Missile:
-					SetGamepadRumble(50000, 50000, 250, 3);
-					break;
-
-				case HashHelper::WeaponHashes::GrenadeLauncher:
-				case HashHelper::WeaponHashes::Cannon:
-					SetGamepadRumble(60000, 60000, 250, 3);
-					break;
+				isDoingMeleeAttack = true;
+			}
+			else if (strcmp(hAmmoData, "Remote Detonator") == 0)
+			{
+				g_State.isUsingRemoteDetonator = true;
+			}
+			else if (strcmp(hAmmoData, "Frag") == 0 || strcmp(hAmmoData, "Proximity") == 0 || strcmp(hAmmoData, "Remote Charge") == 0 || strcmp(hAmmoData, "DeployableTurretGrenade") == 0)
+			{
+				SetGamepadRumble(15000, 5000, 100, 2);
+			}
+			else if (strcmp(hAmmoData, "SMG") == 0)
+			{
+				SetGamepadRumble(18000, 25000, 70, 3);
+			}
+			else if (strcmp(hAmmoData, "Laser") == 0)
+			{
+				SetGamepadRumble(10000, 30000, 80, 3);
+			}
+			else if (strcmp(hAmmoData, "AssaultRifle") == 0)
+			{
+				SetGamepadRumble(30000, 20000, 80, 3);
+			}
+			else if (strcmp(hAmmoData, "Rifle") == 0 || strcmp(hAmmoData, "AdvancedRifle") == 0)
+			{
+				SetGamepadRumble(45000, 25000, 100, 3);
+			}
+			else if (strcmp(hAmmoData, "Pistol") == 0)
+			{
+				SetGamepadRumble(35000, 35000, 110, 3);
+			}
+			else if (strcmp(hAmmoData, "NailGun") == 0)
+			{
+				SetGamepadRumble(40000, 50000, 110, 3);
+			}
+			else if (strcmp(hAmmoData, "Minigun") == 0 || strcmp(hAmmoData, "Turret_Ceiling") == 0)
+			{
+				SetGamepadRumble(40000, 45000, 110, 3);
+			}
+			else if (strcmp(hAmmoData, "Plasma") == 0 || strcmp(hAmmoData, "ChainLightningGun") == 0)
+			{
+				SetGamepadRumble(55000, 55000, 220, 3);
+			}
+			else if (strcmp(hAmmoData, "Shotgun") == 0)
+			{
+				SetGamepadRumble(45000, 45000, 250, 3);
+			}
+			else if (strcmp(hAmmoData, "Missile") == 0)
+			{
+				SetGamepadRumble(50000, 50000, 250, 3);
+			}
+			else if (strcmp(hAmmoData, "GrenadeLauncher") == 0 || strcmp(hAmmoData, "Cannon") == 0)
+			{
+				SetGamepadRumble(60000, 60000, 250, 3);
 			}
 		}
 	}
@@ -943,31 +932,103 @@ static int stringDatabase = 0;
 
 static const char* const inputStrings[] = { "IDS_QUICKSAVE", "ScreenFailure_PressAnyKey" };
 
-static const wchar_t* GetControllerString(uint32_t strHash)
+struct MenuString
 {
-	switch (strHash)
+	const char* id;
+	const wchar_t* text;
+};
+
+static constexpr MenuString MenuStrings[] =
+{
+	{ "IDS_CONTROLLER_SENSITIVITY", L"Controller Sensitivity" },
+	{ "IDS_EDGE_ACCELERATION", L"Edge Acceleration" },
+	{ "IDS_GYRO_SENSITIVITY", L"Gyro Sensitivity" },
+	{ "IDS_GYRO_SMOOTHING", L"Gyro Smoothing" },
+	{ "IDS_HELP_CONTROLLER_SENSITIVITY", L"Adjust the sensitivity of the analog sticks." },
+	{ "IDS_HELP_EDGE_ACCELERATION", L"Adjust the turn rate multiplier when the stick is pushed to the edge." },
+	{ "IDS_HELP_RUMBLE", L"Enable or disable controller vibration feedback." },
+	{ "IDS_HELP_GYRO_ENABLED", L"Enable or disable gyroscope aiming." },
+	{ "IDS_HELP_GYRO_TYPE", L"Choose when gyro aiming is active." },
+	{ "IDS_HELP_GYRO_PERSISTENCE_ENABLED", L"Automatically save and load gyro calibration data upon reconnection." },
+	{ "IDS_HELP_GYRO_SENSITIVITY", L"Adjust the sensitivity of the gyroscope." },
+	{ "IDS_HELP_GYRO_SMOOTHING", L"Adjust smoothing applied to gyroscope input." },
+	{ "IDS_HELP_TOUCHPAD", L"Enable or disable touchpad functionality." },
+	{ "IDS_HOLD_DURATION", L"Hold Duration" },
+	{ "IDS_HELP_BUTTON_MAPPING", L"Change the actions assigned to the controller buttons." },
+	{ "IDS_HELP_BINDINGS_FACE", L"Change the actions assigned to the face buttons." },
+	{ "IDS_HELP_BINDINGS_SHOULDERS", L"Change the actions assigned to the shoulder buttons and triggers." },
+	{ "IDS_HELP_BINDINGS_DPAD", L"Change the actions assigned to the directional pad." },
+	{ "IDS_HELP_BINDINGS_STICKS", L"Change the actions assigned to the stick buttons and menu buttons." },
+	{ "IDS_HELP_BINDINGS_EXTRA", L"Change the actions assigned to the share/capture button and the back paddles." },
+	{ "IDS_HELP_BINDING_PRESS", L"Action performed when the button is pressed." },
+	{ "IDS_HELP_BINDING_HOLD", L"Action performed when the button is held. A button with a hold action performs its press action on release." },
+	{ "IDS_HELP_HOLD_DURATION", L"How long a button must be held to perform its hold action. Applies to every button." },
+	{ "IDS_HELP_RESTORE_BINDINGS", L"Restore the default controller button mapping." },
+	{ "IDS_HELP_FPS_LIMIT", L"Maximum framerate when V Sync is on." },
+	{ "IDS_HELP_DISPLAY_MODE", L"Fullscreen, fullscreen borderless or windowed. Alt+Enter toggles windowed mode." },
+
+	{ "IDS_SUPERSAMPLING", L"Supersampling" },
+	{ "IDS_FIELD_OF_VIEW", L"Field of View" },
+	{ "IDS_HUD_SIZE", L"HUD Size" },
+	{ "IDS_SMALL_TEXT_SIZE", L"Small Text Size" },
+	{ "IDS_SENSITIVITY_MULTIPLIER", L"Sensitivity Multiplier" },
+	{ "IDS_WEAPON_CAPACITY", L"Weapon Capacity" },
+	{ "IDS_GIB_FREQUENCY_CAP", L"Gib Frequency Cap" },
+	{ "IDS_HELP_ECHOPATCH", L"Change the settings of EchoPatch." },
+	{ "IDS_HELP_ECHOPATCH_GRAPHICS", L"DirectX 12, reflections, supersampling, model detail and persistent world." },
+	{ "IDS_HELP_ECHOPATCH_DISPLAY", L"Field of view, HUD scaling and cutscene letterbox." },
+	{ "IDS_HELP_ECHOPATCH_MOUSE", L"Mouse sensitivity multiplier." },
+	{ "IDS_HELP_ECHOPATCH_MEMORY", L"Memory usage of the game." },
+	{ "IDS_HELP_HIGH_RESOLUTION_REFLECTIONS", L"Sharper reflections and security camera screens." },
+	{ "IDS_HELP_DIRECTX_12", L"Renders the game with DirectX 12 instead of DirectX 9. The game stays on DirectX 9 when DirectX 12 cannot be used. Requires a restart." },
+	{ "IDS_HELP_SUPERSAMPLING", L"Renders the 3D scene at a higher resolution. Turns off FSAA." },
+	{ "IDS_HELP_MAXIMUM_MODEL_DETAIL", L"Always uses the most detailed models." },
+	{ "IDS_HELP_PERSISTENT_WORLD", L"Blood stains, bullet holes, debris and shell casings no longer disappear. Requires a restart." },
+	{ "IDS_HELP_SAVE_PERSISTENT_WORLD", L"Keeps the persistent world when loading a save. Requires a restart." },
+	{ "IDS_HELP_FIELD_OF_VIEW", L"Field of view of the player." },
+	{ "IDS_HELP_HUD_SCALING", L"Scales the HUD with the resolution." },
+	{ "IDS_HELP_SMALL_TEXT_SIZE", L"Size of the subtitles and other small texts when HUD Scaling is on." },
+	{ "IDS_HELP_LETTERBOX", L"Black bars during cutscenes." },
+	{ "IDS_HELP_SENSITIVITY_MULTIPLIER", L"Multiplies the mouse sensitivity of the game." },
+	{ "IDS_HELP_REDUCE_TEXTURE_MEMORY", L"Experimental and potentially unstable. Keeps textures in video memory only. Requires a restart." },
+	{ "IDS_HELP_4GB_PATCH", L"Lets the game use 4GB of memory instead of 2GB." },
+	{ "IDS_HELP_INFINITE_FLASHLIGHT", L"The flashlight never runs out of battery. Requires a restart." },
+	{ "IDS_HELP_CUSTOM_WEAPON_CAPACITY", L"Lets Weapon Capacity change how many weapons can be carried. Requires a restart." },
+	{ "IDS_HELP_WEAPON_CAPACITY", L"How many weapons can be carried. Lowering it needs a new save from a new game. Requires a restart." },
+	{ "IDS_HELP_DOOR_BASHING", L"Melee attacks and explosions bash doors open, like in the expansions. Requires a restart." },
+	{ "IDS_HELP_UNCAP_DISMEMBERMENT", L"Removes the limits on how often bodies get dismembered and how many dismembered bodies a level can have. Requires a restart." },
+	{ "IDS_HELP_GIB_FREQUENCY_CAP", L"How many kills have to pass after a body gibs before another body can gib. 0 removes the limit, the game uses 5. Requires a restart." },
+	{ "IDS_HELP_ACCURACY_PENALTY", L"Off removes the spread from moving, turning and recoil, as if zoomed in and standing still. Requires a restart." },
+	{ "IDS_HELP_MISSION_STATISTICS", L"Shows the accuracy, kills, head shots and times hit of the finished mission on the loading screen of the next one." },
+
+	{ "IDS_SELECT", L"Select" },
+	{ "IDS_CATEGORY", L"Category" },
+};
+
+static const wchar_t* GetControllerString(const char* id)
+{
+	if (strcmp(id, "IDS_QUICKSAVE") == 0)
+		return L"Quick save";
+
+	if (strcmp(id, "ScreenFailure_PressAnyKey") == 0)
 	{
-		case HashHelper::StringHashes::IDS_QUICKSAVE:
-			return L"Quick save";
+		if (wchar_t glyph = GetGamepadButtonGlyph(false, GetGamepadMenuButton(false)))
+		{
+			static wchar_t text[96];
+			swprintf_s(text, L"Press %c to return to the main menu.\nPress any other button to continue.", glyph);
+			return text;
+		}
 
-		case HashHelper::StringHashes::ScreenFailure_PressAnyKey:
-			if (wchar_t glyph = GetGamepadButtonGlyph(false, GetGamepadMenuButton(false)))
-			{
-				static wchar_t text[96];
-				swprintf_s(text, L"Press %c to return to the main menu.\nPress any other button to continue.", glyph);
-				return text;
-			}
-
-			switch (GetGamepadStyle())
-			{
-				case GamepadStyle::PlayStation:
-					return L"Press Circle to return to the main menu.\nPress any other button to continue.";
-				case GamepadStyle::Nintendo:
-					return L"Press B to return to the main menu.\nPress any other button to continue.";
-				case GamepadStyle::Xbox:
-				default:
-					return L"Press B to return to the main menu.\nPress any other button to continue.";
-			}
+		switch (GetGamepadStyle())
+		{
+			case GamepadStyle::PlayStation:
+				return L"Press Circle to return to the main menu.\nPress any other button to continue.";
+			case GamepadStyle::Nintendo:
+				return L"Press B to return to the main menu.\nPress any other button to continue.";
+			case GamepadStyle::Xbox:
+			default:
+				return L"Press B to return to the main menu.\nPress any other button to continue.";
+		}
 	}
 
 	return nullptr;
@@ -975,108 +1036,50 @@ static const wchar_t* GetControllerString(uint32_t strHash)
 
 static const wchar_t* __stdcall LoadGameString_Hook(int ptr, char* String)
 {
-	const uint32_t strHash = HashHelper::FNV1aRuntime(String);
 	stringDatabase = ptr;
 
-	switch (strHash)
+	for (const MenuString& menuString : MenuStrings)
 	{
-		case HashHelper::StringHashes::IDS_CONTROLLER_SENSITIVITY:			return L"Controller Sensitivity";
-		case HashHelper::StringHashes::IDS_EDGE_ACCELERATION:				return L"Edge Acceleration";
-		case HashHelper::StringHashes::IDS_GYRO_SENSITIVITY:				return L"Gyro Sensitivity";
-		case HashHelper::StringHashes::IDS_GYRO_SMOOTHING:					return L"Gyro Smoothing";
-		case HashHelper::StringHashes::IDS_HELP_CONTROLLER_SENSITIVITY:		return L"Adjust the sensitivity of the analog sticks.";
-		case HashHelper::StringHashes::IDS_HELP_EDGE_ACCELERATION:			return L"Adjust the turn rate multiplier when the stick is pushed to the edge.";
-		case HashHelper::StringHashes::IDS_HELP_RUMBLE:						return L"Enable or disable controller vibration feedback.";
-		case HashHelper::StringHashes::IDS_HELP_GYRO_ENABLED:				return L"Enable or disable gyroscope aiming.";
-		case HashHelper::StringHashes::IDS_HELP_GYRO_TYPE:					return L"Choose when gyro aiming is active.";
-		case HashHelper::StringHashes::IDS_HELP_GYRO_PERSISTENCE_ENABLED:   return L"Automatically save and load gyro calibration data upon reconnection.";
-		case HashHelper::StringHashes::IDS_HELP_GYRO_SENSITIVITY:			return L"Adjust the sensitivity of the gyroscope.";
-		case HashHelper::StringHashes::IDS_HELP_GYRO_SMOOTHING:				return L"Adjust smoothing applied to gyroscope input.";
-		case HashHelper::StringHashes::IDS_HELP_TOUCHPAD:					return L"Enable or disable touchpad functionality.";
-		case HashHelper::StringHashes::IDS_HOLD_DURATION:					return L"Hold Duration";
-		case HashHelper::StringHashes::IDS_HELP_BUTTON_MAPPING:				return L"Change the actions assigned to the controller buttons.";
-		case HashHelper::StringHashes::IDS_HELP_BINDINGS_FACE:				return L"Change the actions assigned to the face buttons.";
-		case HashHelper::StringHashes::IDS_HELP_BINDINGS_SHOULDERS:			return L"Change the actions assigned to the shoulder buttons and triggers.";
-		case HashHelper::StringHashes::IDS_HELP_BINDINGS_DPAD:				return L"Change the actions assigned to the directional pad.";
-		case HashHelper::StringHashes::IDS_HELP_BINDINGS_STICKS:			return L"Change the actions assigned to the stick buttons and menu buttons.";
-		case HashHelper::StringHashes::IDS_HELP_BINDINGS_EXTRA:				return L"Change the actions assigned to the share/capture button and the back paddles.";
-		case HashHelper::StringHashes::IDS_HELP_BINDING_PRESS:				return L"Action performed when the button is pressed.";
-		case HashHelper::StringHashes::IDS_HELP_BINDING_HOLD:				return L"Action performed when the button is held. A button with a hold action performs its press action on release.";
-		case HashHelper::StringHashes::IDS_HELP_HOLD_DURATION:				return L"How long a button must be held to perform its hold action. Applies to every button.";
-		case HashHelper::StringHashes::IDS_HELP_RESTORE_BINDINGS:			return L"Restore the default controller button mapping.";
-		case HashHelper::StringHashes::IDS_HELP_FPS_LIMIT:					return L"Maximum framerate when V Sync is on.";
-		case HashHelper::StringHashes::IDS_HELP_DISPLAY_MODE:				return L"Fullscreen or windowed. Alt+Enter also switches between them.";
+		if (strcmp(String, menuString.id) == 0)
+			return menuString.text;
+	}
 
-		case HashHelper::StringHashes::IDS_SUPERSAMPLING:					return L"Supersampling";
-		case HashHelper::StringHashes::IDS_FIELD_OF_VIEW:					return L"Field of View";
-		case HashHelper::StringHashes::IDS_HUD_SIZE:						return L"HUD Size";
-		case HashHelper::StringHashes::IDS_SMALL_TEXT_SIZE:					return L"Small Text Size";
-		case HashHelper::StringHashes::IDS_SENSITIVITY_MULTIPLIER:			return L"Sensitivity Multiplier";
-		case HashHelper::StringHashes::IDS_WEAPON_CAPACITY:					return L"Weapon Capacity";
-		case HashHelper::StringHashes::IDS_GIB_FREQUENCY_CAP:				return L"Gib Frequency Cap";
-		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH:					return L"Change the settings of EchoPatch.";
-		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_GRAPHICS:			return L"DirectX 12, reflections, supersampling, model detail and persistent world.";
-		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_DISPLAY:			return L"Field of view, HUD scaling and cutscene letterbox.";
-		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_MOUSE:			return L"Mouse sensitivity multiplier.";
-		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_MEMORY:			return L"Memory usage of the game.";
-		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_EXTRA:
-			if (g_State.CurrentFEARGame == FEAR)
-				return L"Flashlight, weapon capacity, door bashing, dismemberment, accuracy and mission statistics.";
+	if (strcmp(String, "IDS_HELP_ECHOPATCH_EXTRA") == 0)
+	{
+		if (g_State.CurrentFEARGame == FEAR)
+			return L"Flashlight, weapon capacity, door bashing, dismemberment, accuracy and mission statistics.";
 
-			return (g_State.CurrentFEARGame == FEARMP) ? L"Flashlight, weapon capacity, dismemberment and accuracy." : L"Flashlight, weapon capacity, dismemberment, accuracy and mission statistics.";
-		case HashHelper::StringHashes::IDS_HELP_HIGH_RESOLUTION_REFLECTIONS:	return L"Sharper reflections and security camera screens.";
-		case HashHelper::StringHashes::IDS_HELP_DIRECTX_12:					return L"Renders the game with DirectX 12 instead of DirectX 9. The game stays on DirectX 9 when DirectX 12 cannot be used. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_SUPERSAMPLING:				return L"Renders the 3D scene at a higher resolution. Turns off FSAA.";
-		case HashHelper::StringHashes::IDS_HELP_MAXIMUM_MODEL_DETAIL:		return L"Always uses the most detailed models.";
-		case HashHelper::StringHashes::IDS_HELP_PERSISTENT_WORLD:			return L"Blood stains, bullet holes, debris and shell casings no longer disappear. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_SAVE_PERSISTENT_WORLD:		return L"Keeps the persistent world when loading a save. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_FIELD_OF_VIEW:				return L"Field of view of the player.";
-		case HashHelper::StringHashes::IDS_HELP_HUD_SCALING:				return L"Scales the HUD with the resolution.";
-		case HashHelper::StringHashes::IDS_HELP_HUD_SIZE:
+		return (g_State.CurrentFEARGame == FEARMP) ? L"Flashlight, weapon capacity, dismemberment and accuracy." : L"Flashlight, weapon capacity, dismemberment, accuracy and mission statistics.";
+	}
+
+	if (strcmp(String, "IDS_HELP_HUD_SIZE") == 0)
+	{
+		static wchar_t text[96];
+		swprintf_s(text, L"Size of the HUD when HUD Scaling is on, up to %.2fx at this resolution.", std::floor(GetMaxHUDCustomScalingFactor() * 100.0f) / 100.0f);
+		return (g_State.currentWidth != 0) ? text : L"Size of the HUD when HUD Scaling is on.";
+	}
+
+	if (strcmp(String, "IDS_QUICKSAVE") == 0 || strcmp(String, "ScreenFailure_PressAnyKey") == 0)
+	{
+		if (g_State.hasButtonGlyphs)
 		{
-			static wchar_t text[96];
-			swprintf_s(text, L"Size of the HUD when HUD Scaling is on, up to %.2fx at this resolution.", std::floor(GetMaxHUDCustomScalingFactor() * 100.0f) / 100.0f);
-			return (g_State.currentWidth != 0) ? text : L"Size of the HUD when HUD Scaling is on.";
-		}
-		case HashHelper::StringHashes::IDS_HELP_SMALL_TEXT_SIZE:			return L"Size of the subtitles and other small texts when HUD Scaling is on.";
-		case HashHelper::StringHashes::IDS_HELP_LETTERBOX:					return L"Black bars during cutscenes.";
-		case HashHelper::StringHashes::IDS_HELP_SENSITIVITY_MULTIPLIER:		return L"Multiplies the mouse sensitivity of the game.";
-		case HashHelper::StringHashes::IDS_HELP_REDUCE_TEXTURE_MEMORY:		return L"Experimental and potentially unstable. Keeps textures in video memory only. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_4GB_PATCH:					return L"Lets the game use 4GB of memory instead of 2GB.";
-		case HashHelper::StringHashes::IDS_HELP_INFINITE_FLASHLIGHT:		return L"The flashlight never runs out of battery. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_CUSTOM_WEAPON_CAPACITY:		return L"Lets Weapon Capacity change how many weapons can be carried. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_WEAPON_CAPACITY:			return L"How many weapons can be carried. Lowering it needs a new save from a new game. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_DOOR_BASHING:				return L"Melee attacks and explosions bash doors open, like in the expansions. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_UNCAP_DISMEMBERMENT:		return L"Removes the limits on how often bodies get dismembered and how many dismembered bodies a level can have. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_GIB_FREQUENCY_CAP:			return L"How many kills have to pass after a body gibs before another body can gib. 0 removes the limit, the game uses 5. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_ACCURACY_PENALTY:			return L"Off removes the spread from moving, turning and recoil, as if zoomed in and standing still. Requires a restart.";
-		case HashHelper::StringHashes::IDS_HELP_MISSION_STATISTICS:			return L"Shows the accuracy, kills, head shots and times hit of the finished mission on the loading screen of the next one.";
+			static wchar_t s_inputStringChars[std::size(inputStrings)][2];
 
-		case HashHelper::StringHashes::IDS_SELECT:							return L"Select";
-		case HashHelper::StringHashes::IDS_CATEGORY:						return L"Category";
-
-		case HashHelper::StringHashes::IDS_QUICKSAVE:
-		case HashHelper::StringHashes::ScreenFailure_PressAnyKey:
-			if (g_State.hasButtonGlyphs)
+			for (int i = 0; i < (int)std::size(inputStrings); i++)
 			{
-				static wchar_t s_inputStringChars[std::size(inputStrings)][2];
-
-				for (int i = 0; i < (int)std::size(inputStrings); i++)
+				if (strcmp(inputStrings[i], String) == 0)
 				{
-					if (HashHelper::FNV1aRuntime(inputStrings[i]) == strHash)
-					{
-						s_inputStringChars[i][0] = INPUT_STRING_CHAR + i;
-						return s_inputStringChars[i];
-					}
+					s_inputStringChars[i][0] = INPUT_STRING_CHAR + i;
+					return s_inputStringChars[i];
 				}
 			}
-
-			if (ShouldShowControllerPrompts())
-			{
-				return GetControllerString(strHash);
-			}
-			break;
 		}
+
+		if (ShouldShowControllerPrompts())
+		{
+			return GetControllerString(String);
+		}
+	}
 
 	return LoadGameString(ptr, String);
 }

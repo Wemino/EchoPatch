@@ -71,6 +71,7 @@ static void ReadConfig()
     AutoResolution = IniHelper::ReadInteger("Display", "AutoResolution", 1);
     DisableLetterbox = IniHelper::ReadInteger("Display", "DisableLetterbox", 0) == 1;
     ForceWindowed = IniHelper::ReadInteger("Display", "ForceWindowed", 0) == 1;
+    ForceBorderlessFullscreen = IniHelper::ReadInteger("Display", "ForceBorderlessFullscreen", 0) == 1;
     WindowStylePerMode = IniHelper::ReadInteger("Display", "WindowStylePerMode", 1) == 1;
     DisplayModeMenuOption = IniHelper::ReadInteger("Display", "DisplayModeMenuOption", 1) == 1;
     FixDPIScaling = IniHelper::ReadInteger("Display", "FixDPIScaling", 1) == 1;
@@ -143,6 +144,14 @@ static void ReadConfig()
     if (!WindowStylePerMode)
     {
         DisplayModeMenuOption = false;
+        ForceBorderlessFullscreen = false;
+    }
+
+    // Borderless fullscreen runs the device windowed
+    if (ForceBorderlessFullscreen && !ForceWindowed)
+    {
+        g_State.isBorderless = true;
+        ForceWindowed = true;
     }
 
     // Check if we should skip everything directly
@@ -356,6 +365,7 @@ static void Init()
     ApplyFixSoundWindow();
     ApplyFixScriptedAnimationCrash();
     ApplyFixWindow();
+    ApplyWindowStylePerMode();
     ApplyKeepRendererOnFocusLoss();
     ApplyHardwareVertexProcessing();
     ApplyFixHardwareCursor();

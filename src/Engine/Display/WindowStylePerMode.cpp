@@ -27,6 +27,17 @@ static void UpdateWindowStyle(HWND hWnd, UINT width, UINT height, bool windowed)
         return;
     }
 
+    // Borderless fullscreen, a window covering the screen
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (g_State.isBorderless && GetMonitorInfoA(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &mi))
+    {
+        SetWindowLongA(hWnd, GWL_STYLE, WS_POPUP | visible);
+        SetWindowPos(hWnd, HWND_NOTOPMOST, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        ShowWindow(hWnd, SW_SHOW);
+        return;
+    }
+
     LONG windowedStyle = WindowedFixes ? (WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX) : (WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX);
 
     // Restore the title bar when coming back from fullscreen
@@ -56,8 +67,6 @@ static void UpdateWindowStyle(HWND hWnd, UINT width, UINT height, bool windowed)
         AdjustWindowRectEx(&rc, static_cast<DWORD>(GetWindowLongA(hWnd, GWL_STYLE)), FALSE, static_cast<DWORD>(GetWindowLongA(hWnd, GWL_EXSTYLE)));
 
         // Keep the title bar on screen
-        MONITORINFO mi{};
-        mi.cbSize = sizeof(mi);
         if (GetMonitorInfoA(MonitorFromWindow(hWnd, MONITOR_DEFAULTTONEAREST), &mi))
         {
             if (rc.left < mi.rcWork.left) { rc.right += mi.rcWork.left - rc.left; rc.left = mi.rcWork.left; }
@@ -69,4 +78,57 @@ static void UpdateWindowStyle(HWND hWnd, UINT width, UINT height, bool windowed)
     }
 
     ShowWindow(hWnd, SW_SHOW);
+}
+
+int(__cdecl* InitRender)(int) = nullptr;
+
+// Borderless fullscreen renders at the screen size, the resolution chosen for the other modes is kept
+static bool isScreenSizeForced = false;
+static int forcedWidth = 0;
+static int forcedHeight = 0;
+static int chosenWidth = 0;
+static int chosenHeight = 0;
+
+static int __cdecl InitRender_Hook(int rMode)
+{
+    // 0x84 = width, 0x88 = height
+    int& width = *reinterpret_cast<int*>(rMode + 0x84);
+    int& height = *reinterpret_cast<int*>(rMode + 0x88);
+
+    MONITORINFO mi{};
+    mi.cbSize = sizeof(mi);
+    if (g_State.isBorderless && GetMonitorInfoA(MonitorFromWindow(g_State.hWnd, MONITOR_DEFAULTTOPRIMARY), &mi))
+    {
+        forcedWidth = mi.rcMonitor.right - mi.rcMonitor.left;
+        forcedHeight = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        if (width != forcedWidth || height != forcedHeight)
+        {
+            chosenWidth = width;
+            chosenHeight = height;
+        }
+
+        width = forcedWidth;
+        height = forcedHeight;
+        isScreenSizeForced = true;
+    }
+    else if (isScreenSizeForced)
+    {
+        // 'RestartRender' passes the mode of the last start, a new resolution from the options is kept
+        if (chosenWidth != 0 && width == forcedWidth && height == forcedHeight)
+        {
+            width = chosenWidth;
+            height = chosenHeight;
+        }
+
+        isScreenSizeForced = false;
+    }
+
+    return InitRender(rMode);
+}
+
+static void ApplyWindowStylePerMode()
+{
+    if (!DisplayModeMenuOption && !ForceBorderlessFullscreen) return;
+
+    HookHelper::ApplyHook((void*)GetAddress(Addr::InitRender), &InitRender_Hook, (LPVOID*)&InitRender, g_State.CurrentFEARGame == FEAR);
 }

@@ -17,6 +17,7 @@ static double cameraBlendRotationTime = 0.0;
 static double turningWindowRealTime = 0.0;
 static double turningWindowFrameTime = 0.0;
 static double gotoNodeTime = 0.0;
+static double frictionGroundTime = 0.0;
 static float turningRate = 0.0f;
 static float windowStartX = 0.0f;
 static float windowStartY = 0.0f;
@@ -436,22 +437,27 @@ static void __fastcall UpdateNormalFriction_Hook(int thisPtr, int)
 	inFriction = true;
 	UpdateNormalFriction(thisPtr);
 	inFriction = false;
+
+	if (*reinterpret_cast<bool*>(thisPtr + 0x64)) // 'm_bOnGround'
+	{
+		frictionGroundTime = g_State.totalRealTime;
+	}
 }
 
 static double __fastcall GetTimerElapsedS_Hook(int thisPtr, int)
 {
-	// When sliding on friction, clamp the reported frame time
-	if (inFriction)
+	double elapsedTime = GetTimerElapsedS(thisPtr);
+
+	if (inFriction && g_State.realFrameTime < MIN_TARGET_FRAME_TIME)
 	{
-		double elapsedTime = GetTimerElapsedS(thisPtr);
-		if (elapsedTime < TARGET_FRAME_TIME)
+		double brakeTime = std::min(g_State.totalRealTime - frictionGroundTime, static_cast<double>(TARGET_FRAME_TIME));
+		if (brakeTime > g_State.realFrameTime)
 		{
-			return TARGET_FRAME_TIME;
+			return elapsedTime * brakeTime / g_State.realFrameTime;
 		}
-		return elapsedTime;
 	}
 
-	return GetTimerElapsedS(thisPtr);
+	return elapsedTime;
 }
 
 void __fastcall MoveLocalSolidObject_Hook(int* thisPtr, int)

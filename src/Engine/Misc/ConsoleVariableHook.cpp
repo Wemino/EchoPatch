@@ -55,8 +55,7 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (SSAAScale == 1.0f && !EchoPatchMenu) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::AntiAliasFSOverSample)
+            if (strcmp(pszVarName, "AntiAliasFSOverSample") == 0)
             {
                 g_State.antiAliasFSOverSample = fValue;
 
@@ -70,21 +69,29 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (!SDLGamepadSupport) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            switch (varHash)
+            if (strcmp(pszVarName, "GPadAimSensitivity") == 0)
             {
-                case HashHelper::CVarHashes::GPadAimSensitivity:
-                    fValue = GPadAimSensitivity; break;
-                case HashHelper::CVarHashes::GPadAimEdgeThreshold:
-                    fValue = GPadAimEdgeThreshold; break;
-                case HashHelper::CVarHashes::GPadAimEdgeAccelTime:
-                    fValue = GPadAimEdgeAccelTime; break;
-                case HashHelper::CVarHashes::GPadAimEdgeDelayTime:
-                    fValue = GPadAimEdgeDelayTime; break;
-                case HashHelper::CVarHashes::GPadAimEdgeMultiplier:
-                    fValue = GPadAimEdgeMultiplier; break;
-                case HashHelper::CVarHashes::GPadAimAspectRatio:
-                    fValue = GPadAimAspectRatio; break;
+                fValue = GPadAimSensitivity;
+            }
+            else if (strcmp(pszVarName, "GPadAimEdgeThreshold") == 0)
+            {
+                fValue = GPadAimEdgeThreshold;
+            }
+            else if (strcmp(pszVarName, "GPadAimEdgeAccelTime") == 0)
+            {
+                fValue = GPadAimEdgeAccelTime;
+            }
+            else if (strcmp(pszVarName, "GPadAimEdgeDelayTime") == 0)
+            {
+                fValue = GPadAimEdgeDelayTime;
+            }
+            else if (strcmp(pszVarName, "GPadAimEdgeMultiplier") == 0)
+            {
+                fValue = GPadAimEdgeMultiplier;
+            }
+            else if (strcmp(pszVarName, "GPadAimAspectRatio") == 0)
+            {
+                fValue = GPadAimAspectRatio;
             }
             break;
         }
@@ -93,15 +100,14 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (!NoLODBias && !SDLGamepadSupport && !EchoPatchMenu) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::ModelLODDistanceScale)
+            if (strcmp(pszVarName, "ModelLODDistanceScale") == 0)
             {
                 g_State.modelLODDistanceScale = fValue;
 
                 if (NoLODBias && fValue > 0.0f)
                     fValue = 0.003f;
             }
-            else if (SDLGamepadSupport && varHash == HashHelper::CVarHashes::MouseInvertY)
+            else if (SDLGamepadSupport && strcmp(pszVarName, "MouseInvertY") == 0)
             {
                 SetGyroInvertY(fValue == 1.0f);
             }
@@ -112,26 +118,25 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (!NoLODBias && !HUDScaling && !OptimizeSaveSpeed && CustomFOV == 0.0f && !EchoPatchMenu) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::CameraFirstPersonLODBias)
+            if (strcmp(pszVarName, "CameraFirstPersonLODBias") == 0)
             {
                 g_State.cameraFirstPersonLODBias = fValue;
 
                 if (NoLODBias)
                     fValue = 0.0f;
             }
-            else if (varHash == HashHelper::CVarHashes::CrosshairSize)
+            else if (strcmp(pszVarName, "CrosshairSize") == 0)
             {
                 g_State.crosshairSize = fValue;
 
                 if (HUDScaling)
                     fValue *= g_State.scalingFactorCrosshair;
             }
-            else if (OptimizeSaveSpeed && varHash == HashHelper::CVarHashes::CheckPointOptimizeVideoMemory)
+            else if (OptimizeSaveSpeed && strcmp(pszVarName, "CheckPointOptimizeVideoMemory") == 0)
             {
                 fValue = 0.0f;
             }
-            else if (CustomFOV != 0.0f && varHash == HashHelper::CVarHashes::CameraAttachedOffsetZ)
+            else if (CustomFOV != 0.0f && strcmp(pszVarName, "CameraAttachedOffsetZ") == 0)
             {
                 fValue = g_State.CurrentFEARGame == FEARMP ? GetCameraOffset(CustomFOV) : 0.0f;
             }
@@ -142,8 +147,7 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (CustomFOV == 0.0f) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::FovY || varHash == HashHelper::CVarHashes::FovYWidescreen)
+            if (strcmp(pszVarName, "FovY") == 0 || strcmp(pszVarName, "FovYWidescreen") == 0)
             {
                 fValue = CustomFOV;
             }
@@ -154,8 +158,7 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (CustomFOV == 0.0f && !EchoPatchMenu) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::NearZ)
+            if (strcmp(pszVarName, "NearZ") == 0)
             {
                 fValue = GetNearZ(fValue);
             }
@@ -166,8 +169,7 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (!ForceWindowed) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::StreamResources)
+            if (strcmp(pszVarName, "StreamResources") == 0)
             {
                 SetConsoleVariableFloat("Windowed", 1.0f);
                 ForceWindowed = false;
@@ -179,19 +181,18 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (!(g_State.isInAutoDetect && AutoResolution != 0) && !HUDScaling && !EchoPatchMenu) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
             if (g_State.isInAutoDetect && AutoResolution != 0)
             {
-                if (varHash == HashHelper::CVarHashes::Performance_ScreenHeight)
+                if (strcmp(pszVarName, "Performance_ScreenHeight") == 0)
                 {
                     fValue = static_cast<float>(g_State.screenHeight);
                 }
-                else if (varHash == HashHelper::CVarHashes::Performance_ScreenWidth)
+                else if (strcmp(pszVarName, "Performance_ScreenWidth") == 0)
                 {
                     fValue = static_cast<float>(g_State.screenWidth);
                 }
             }
-            if (varHash == HashHelper::CVarHashes::PerturbScale)
+            if (strcmp(pszVarName, "PerturbScale") == 0)
             {
                 g_State.perturbScale = fValue;
 
@@ -205,8 +206,7 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (!HUDScaling && !EchoPatchMenu) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::UseTextScaling)
+            if (strcmp(pszVarName, "UseTextScaling") == 0)
             {
                 g_State.useTextScaling = fValue;
 
@@ -220,13 +220,12 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
         {
             if (!HighResolutionVolumetricLights) break;
 
-            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
-            if (varHash == HashHelper::CVarHashes::VolumetricLightSliceRes)
+            if (strcmp(pszVarName, "VolumetricLightSliceRes") == 0)
             {
                 g_State.volumetricLightSliceRes = fValue;
                 fValue = GetVolumetricLightResolution(fValue);
             }
-            else if (varHash == HashHelper::CVarHashes::VolumetricLightShadowSize)
+            else if (strcmp(pszVarName, "VolumetricLightShadowSize") == 0)
             {
                 g_State.volumetricLightShadowSize = fValue;
                 fValue = GetVolumetricLightResolution(fValue);
