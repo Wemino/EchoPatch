@@ -26,6 +26,7 @@
 #include "Engine/Fixes/FixTranslucentRendering.cpp"
 #include "Engine/Misc/TextureWrapperHook.cpp"
 #include "Engine/Misc/DeviceCreationHook.cpp"
+#include "Engine/Fixes/FixSoundWindow.cpp"
 #include "Engine/Fixes/FixScriptedAnimationCrash.cpp"
 #include "Engine/Console/EngineInterfaces.cpp"
 #include "Engine/Console/ClassTicks.cpp"

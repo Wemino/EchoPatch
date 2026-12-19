@@ -199,6 +199,7 @@
     <ClInclude Include="..\src\Engine\Fixes\FixNvidiaShadowCorruption.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixRAMDetection.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixScriptedAnimationCrash.cpp" />
+    <ClInclude Include="..\src\Engine\Fixes\FixSoundWindow.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\HardwareVertexProcessing.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixHardwareCursor.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\HavokPhysicsFix.cpp" />

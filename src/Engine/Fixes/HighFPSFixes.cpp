@@ -136,15 +136,44 @@ static unsigned int __fastcall TimerUpdate_Hook(int thisPtr, int, double elapsed
     return result;
 }
 
+static float __cdecl SoundVelocityFrameTime(int timer)
+{
+    // 0x2C = elapsed seconds, 0x48 / 0x4C = time scale, 0x58 = paused
+    float frameTime = *reinterpret_cast<float*>(timer + 0x2C);
+    if (*reinterpret_cast<bool*>(timer + 0x58))
+        return frameTime;
+
+    // 'UpdateOutput' runs once per 100 ms and divides the movement since its last run by this time
+    float minFrameTime = TARGET_FRAME_TIME * *reinterpret_cast<unsigned int*>(timer + 0x48) / *reinterpret_cast<unsigned int*>(timer + 0x4C);
+    return std::max(frameTime, minFrameTime);
+}
+
+// Replaces 'mov [esp + 14h], eax' and 'fld dword ptr [esp + 14h]' in 'C3DSoundInstance::UpdateOutput', edx = simulation timer
+static __declspec(naked) void SoundVelocityFrameTime_Hook()
+{
+    __asm
+    {
+        push edx
+        call SoundVelocityFrameTime
+        add esp, 4
+        fst dword ptr [esp + 0x18]
+        ret
+    }
+}
+
 static void ApplyHighFPSFixes()
 {
     if (!HighFPSFixes) return;
 
     DWORD addr_AnimTrackerUpdate = GetAddress(Addr::AnimTrackerUpdate);
+    DWORD addr_SoundVelocityFrameTime = GetAddress(Addr::SoundVelocityFrameTime);
 
     QueryPerformanceFrequency(&clientTimerFrequency);
     AnimTrackerAdvance = reinterpret_cast<decltype(AnimTrackerAdvance)>(MemoryHelper::ResolveRelativeAddress(addr_AnimTrackerUpdate, 0x36));
     HookHelper::ApplyHook((void*)addr_AnimTrackerUpdate, &AnimTrackerUpdate_Hook, (LPVOID*)&AnimTrackerUpdate, g_State.CurrentFEARGame == FEAR);
     HookHelper::ApplyHook((void*)GetAddress(Addr::TimerListUpdate), &TimerListUpdate_Hook, (LPVOID*)&TimerListUpdate, g_State.CurrentFEARGame == FEAR);
     HookHelper::ApplyHook((void*)GetAddress(Addr::TimerUpdate), &TimerUpdate_Hook, (LPVOID*)&TimerUpdate, g_State.CurrentFEARGame == FEAR);
+
+    MemoryHelper::MakeCALL(addr_SoundVelocityFrameTime, reinterpret_cast<uintptr_t>(&SoundVelocityFrameTime_Hook));
+    MemoryHelper::MakeNOP(addr_SoundVelocityFrameTime + 0x5, 3);
 }
