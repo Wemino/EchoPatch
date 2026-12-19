@@ -85,6 +85,7 @@
 #include "Client/Console/DebugTools.cpp"
 #include "Client/Extra/EnableCustomMaxWeaponCapacity.cpp"
 #include "Client/Extra/DisableHipFireAccuracyPenalty.cpp"
+#include "Client/Extra/MissionStatistics.cpp"
 #include "Client/ClientPatch.cpp"
 
 #include "Initialization.cpp"

@@ -104,6 +104,9 @@
     <ClInclude Include="..\src\Client\Extra\EnableCustomMaxWeaponCapacity.cpp">
       <Filter>Client\Extra</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Client\Extra\MissionStatistics.cpp">
+      <Filter>Client\Extra</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>

@@ -529,7 +529,7 @@ static void ApplySSAAScaleClientPatch()
 
 static void ApplyFPSLimitMenuOptionClientPatch()
 {
-	if (!FPSLimitMenuOption) return;
+	if (!FPSLimitMenuOption && !DisplayModeMenuOption) return;
 
 	ScreenDisplayHook::InstallHook();
 }
@@ -803,6 +803,62 @@ static void ApplyUnifyWeaponCameraPositionClientPatch()
 	HookHelper::ApplyHook((void*)MemoryHelper::ReadMemory<DWORD>(addr_InitHeadBobNodeControl + 0x41), &HeadBobNodeControl_Hook, (LPVOID*)&HeadBobNodeControl);
 }
 
+static void ApplyMissionStatisticsClientPatch()
+{
+	if (!MissionStatistics && !EchoPatchMenu) return;
+
+	if (g_State.CurrentFEARGame == FEARMP) return;
+
+	DWORD addr_WorldExists = ScanModuleSignature(g_State.GameClient, "6A 01 68 BA 00 00 00 E8 ?? ?? ?? ?? 83 C4 08 57 8D 4E 34 FF 15 ?? ?? ?? ?? 8B F8 85 FF 74 ?? 80 3F 00 74 ?? 57 8B CE E8", "MissionStatistics_WorldExists");
+	DWORD addr_ClearMissionInfo = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 83 C8 FF 89 46 04 89 46 08 89 46 2C 89 46 30", "MissionStatistics_ClearMissionInfo");
+	DWORD addr_LoadStringByID = ScanModuleSignature(g_State.GameClient, "8B 0D ?? ?? ?? ?? 85 C9 74 27 8B 15 ?? ?? ?? ?? 85 D2 74 1D 8B 44 24 04 85 C0 74 0F 80 38 00 74 0A 56 8B 31 50 52 FF 56 1C 5E C3", "MissionStatistics_LoadStringByID");
+	DWORD addr_HUDBarRender = ScanModuleSignature(g_State.GameClient, "8B 86 C4 05 00 00 8D 8E C4 05 00 00 FF 50 10 8D 8E B0 06 00 00 E8", "MissionStatistics_HUDBarRender");
+	DWORD addr_ScreenPostloadHelpRender = ScanModuleSignature(g_State.GameClient, "8B ?? 98 03 00 00 8D 8E 98 03 00 00 FF ?? 10 8B ?? 84 04 00 00 8D 8E 84 04 00 00 FF ?? 10 8A 86 3C 07 00 00 84 C0 74 0F", "MissionStatistics_ScreenPostloadHelpRender");
+	DWORD addr_GUIStringRenderString = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 46 28 85 C0 74 ?? 8B 74 24 1C 8B 0D", "GUIStringRenderString");
+
+	if (addr_WorldExists == 0 ||
+		addr_ClearMissionInfo == 0 ||
+		addr_LoadStringByID == 0 ||
+		addr_HUDBarRender == 0 ||
+		addr_ScreenPostloadHelpRender == 0 ||
+		addr_GUIStringRenderString == 0) {
+		return;
+	}
+
+	g_State.textureStringAddr = MemoryHelper::ReadMemory<int>(addr_GUIStringRenderString + 0x10);
+	g_State.drawPrimAddr = MemoryHelper::ReadMemory<int>(addr_GUIStringRenderString + 0x34);
+	int pTextureString = MemoryHelper::ReadMemory<int>(g_State.textureStringAddr);
+
+	if (pTextureString == 0)
+		return;
+
+	int textureStringVtable = *(int*)pTextureString;
+
+	if (!TextureStringCreate)
+	{
+		TextureStringCreate = reinterpret_cast<decltype(TextureStringCreate)>(*(int*)(textureStringVtable + 0x10));
+	}
+
+	if (!TextureStringRender)
+	{
+		TextureStringRecreate = reinterpret_cast<decltype(TextureStringRecreate)>(*(int*)(textureStringVtable + 0x1C));
+		TextureStringSetupTextRendering = reinterpret_cast<decltype(TextureStringSetupTextRendering)>(*(int*)(textureStringVtable + 0x44));
+		TextureStringRender = reinterpret_cast<decltype(TextureStringRender)>(*(int*)(textureStringVtable + 0x48));
+	}
+
+	playerStatsAddr = MemoryHelper::ReadMemory<DWORD>(addr_ClearMissionInfo + 0x5);
+	LoadStringByID = reinterpret_cast<decltype(LoadStringByID)>(addr_LoadStringByID);
+	WorldExists = reinterpret_cast<decltype(WorldExists)>(MemoryHelper::ResolveRelativeAddress(addr_WorldExists, 0x28));
+	HUDBarRender = reinterpret_cast<decltype(HUDBarRender)>(MemoryHelper::ResolveRelativeAddress(addr_HUDBarRender, 0x16));
+	MemoryHelper::MakeCALL(addr_WorldExists + 0x27, reinterpret_cast<uintptr_t>(&WorldExists_Hook));
+	MemoryHelper::MakeCALL(addr_HUDBarRender + 0x15, reinterpret_cast<uintptr_t>(&HUDBarRender_Hook));
+
+	// 'm_Help.Render()' -> 'mov ecx, esi' and a call, esi = 'CScreenPostload'
+	MemoryHelper::WriteMemory<uint16_t>(addr_ScreenPostloadHelpRender + 0xF, 0xCE8B);
+	MemoryHelper::MakeCALL(addr_ScreenPostloadHelpRender + 0x11, reinterpret_cast<uintptr_t>(&ScreenPostloadHelpRender_Hook));
+	MemoryHelper::MakeNOP(addr_ScreenPostloadHelpRender + 0x16, 8);
+}
+
 static void ApplyPlayerAnimationFixesClientPatch()
 {
 	if (!PlayerAnimationFixes) return;
@@ -991,7 +1047,7 @@ static void ApplyClientPatchSet2()
 
 static void ApplyClientPatchSet3()
 {
-	if (!SDLGamepadSupport && !ConsoleEnabled) return;
+	if (!SDLGamepadSupport && !ConsoleEnabled && !DisplayModeMenuOption) return;
 
 	DWORD addr_HookedWindowProc = ScanModuleSignature(g_State.GameClient, "56 8B 74 24 0C 81 FE 03 02 00 00 57 8B 7C 24 14", "HookedWindowProc");
 	DWORD addr_ChangeState = ScanModuleSignature(g_State.GameClient, "8B 44 24 0C 53 8B 5C 24 0C 57 8B 7E 08", "ChangeState");
@@ -1013,7 +1069,7 @@ static void ApplyClientPatchSet3()
 
 static void ApplyClientPatchSet4()
 {
-	if (!SDLGamepadSupport && !FPSLimitMenuOption && !EchoPatchMenu) return;
+	if (!SDLGamepadSupport && !FPSLimitMenuOption && !EchoPatchMenu && !DisplayModeMenuOption) return;
 
 	DWORD addr_DEditLoadModule = ScanModuleSignature(g_State.GameClient, "83 C4 04 84 C0 75 17 8B 4C 24 04", "DEditLoadModule");
 
@@ -1074,6 +1130,7 @@ void ApplyClientPatch()
 	ApplyFixCameraPitchSnapClientPatch();
 	ApplyCustomFOVClientPatch();
 	ApplyUnifyWeaponCameraPositionClientPatch();
+	ApplyMissionStatisticsClientPatch();
 	ApplyPlayerAnimationFixesClientPatch();
 	ApplyConsoleClientPatch();
 	ApplyConsoleDebugToolsClientPatch();

@@ -4,13 +4,14 @@
 #include "../../Engine/Graphics/MaxFPS.cpp"
 #include "../ScreenHelper.hpp"
 
-// "FPS Limit" option of the display options, added between Resolution and V Sync
+// "Display Mode" and "FPS Limit" options of the display options, added between Resolution and V Sync
 namespace ScreenDisplayHook
 {
     using namespace ScreenHelper;
 
     // Local settings
     static uint8_t g_FPSLimitSelection = 0;
+    static bool g_DisplayModeSelection = false;
 
     struct ToggleCreate
     {
@@ -25,14 +26,26 @@ namespace ScreenDisplayHook
     // CScreenDisplay::m_bEscape
     static constexpr int SCREEN_DISPLAY_ESCAPE_OFFSET = 0x1C4;
 
+    // CInterfaceMgr::m_eGameState
+    static constexpr int INTERFACE_MGR_GAME_STATE_OFFSET = 0x8;
+
+    // 'GameState' values
+    static constexpr int GS_PLAYING = 1;
+    static constexpr int GS_MENU = 5;
+    static constexpr int GS_SCREEN = 6;
+    static constexpr int GS_PAUSED = 7;
+
     // 'FrameRect' of the display options
     static constexpr uint32_t FRAME_RECT_FRAME = 0;
     static constexpr uint32_t FRAME_RECT_GAMMA_IMAGE = 1;
 
     static bool s_isBuildingScreenDisplay = false;
-    static int s_rowHeight = 0;
+    static int s_addedHeight = 0;
     static int s_frameBottom = 0;
     static int* s_fpsLimitCycle = nullptr;
+    static int* s_displayModeToggle = nullptr;
+    static bool s_isScreenFocused = false;
+    static bool s_isDisplayModeSwitchPending = false;
 
     // Refresh rates listed by the cycle
     static std::vector<UINT> s_refreshRates;
@@ -118,6 +131,86 @@ namespace ScreenDisplayHook
     }
 
     // =========================================================================
+    // Display Mode
+    // =========================================================================
+
+    static bool CanSwitchDisplayMode()
+    {
+        int interfaceMgr = InterfaceMgr_Addr ? MemoryHelper::ReadMemory<int>(InterfaceMgr_Addr) : 0;
+        if (!interfaceMgr || !LTClient_Addr || g_State.isConsoleOpen)
+            return false;
+
+        int gameState = *reinterpret_cast<int*>(interfaceMgr + INTERFACE_MGR_GAME_STATE_OFFSET);
+        return gameState == GS_PLAYING || gameState == GS_MENU || gameState == GS_SCREEN || gameState == GS_PAUSED;
+    }
+
+    static void OnDisplayModeChanged()
+    {
+        // The game clips the cursor to the window in fullscreen and never releases the clip
+        if (g_State.isWindowed)
+        {
+            ClipCursor(NULL);
+        }
+
+        IniHelper::iniReader["Display"]["ForceWindowed"] = g_State.isWindowed ? "1" : "0";
+        IniHelper::Save();
+    }
+
+    static void AddDisplayModeToggle(int* screen, const ToggleCreate& vsyncCreate)
+    {
+        g_DisplayModeSelection = g_State.isWindowed;
+
+        int toggleStruct[16];
+        InitControlStruct(toggleStruct, 16, vsyncCreate.data[7], vsyncCreate.data[8]);
+        toggleStruct[1] = (int)"IDS_HELP_DISPLAY_MODE";
+        toggleStruct[13] = vsyncCreate.data[13];
+        toggleStruct[15] = (int)&g_DisplayModeSelection;
+
+        // Font size of the screen
+        int* toggle = CallAddToggleByName(screen, L"Display Mode", toggleStruct, 0);
+        if (!toggle)
+            return;
+
+        CallAddControl(screen, toggle);
+        CallSetOnString(toggle, L"Windowed");
+        CallSetOffString(toggle, L"Fullscreen");
+
+        s_displayModeToggle = toggle;
+    }
+
+    static void RequestDisplayModeSwitch()
+    {
+        if (CanSwitchDisplayMode())
+        {
+            s_isDisplayModeSwitchPending = true;
+        }
+    }
+
+    void ApplyPendingDisplayMode()
+    {
+        if (!s_isDisplayModeSwitchPending)
+            return;
+
+        s_isDisplayModeSwitchPending = false;
+
+        if (!CanSwitchDisplayMode())
+            return;
+
+        // 'CScreenDisplay' applies its controls in 'OnFocus(false)'
+        if (s_isScreenFocused)
+        {
+            CallControlUpdateData(s_displayModeToggle, true);
+            g_DisplayModeSelection = !g_DisplayModeSelection;
+            CallControlUpdateData(s_displayModeToggle, false);
+            return;
+        }
+
+        SetConsoleVariableFloat("Windowed", g_State.isWindowed ? 0.0f : 1.0f);
+        RestartRender();
+        OnDisplayModeChanged();
+    }
+
+    // =========================================================================
     // Logic & Hooks
     // =========================================================================
 
@@ -134,25 +227,25 @@ namespace ScreenDisplayHook
         if (nIndex == FRAME_RECT_FRAME)
         {
             s_frameBottom = rect[3];
-            rect[3] += s_rowHeight;
+            rect[3] += s_addedHeight;
         }
         else if (rect[1] >= s_frameBottom)
         {
             int width = rect[2] - rect[0];
             int height = rect[3] - rect[1];
 
-            if (nIndex == FRAME_RECT_GAMMA_IMAGE && height > s_rowHeight * 2)
+            if (nIndex == FRAME_RECT_GAMMA_IMAGE && height > s_addedHeight * 2)
             {
-                int newWidth = width * (height - s_rowHeight) / height;
+                int newWidth = width * (height - s_addedHeight) / height;
 
                 rect[0] += (width - newWidth) / 2;
-                rect[1] += s_rowHeight;
+                rect[1] += s_addedHeight;
                 rect[2] = rect[0] + newWidth;
             }
             else
             {
-                rect[1] += s_rowHeight;
-                rect[3] += s_rowHeight;
+                rect[1] += s_addedHeight;
+                rect[3] += s_addedHeight;
             }
         }
 
@@ -164,7 +257,15 @@ namespace ScreenDisplayHook
         const char* helpId = reinterpret_cast<const char*>(cs.data[1]);
         if (s_isBuildingScreenDisplay && helpId && HashHelper::FNV1aRuntime(helpId) == HashHelper::StringHashes::IDS_HELP_VSYNC)
         {
-            AddFPSLimitCycle(thisPtr, cs);
+            if (DisplayModeMenuOption)
+            {
+                AddDisplayModeToggle(thisPtr, cs);
+            }
+
+            if (FPSLimitMenuOption)
+            {
+                AddFPSLimitCycle(thisPtr, cs);
+            }
         }
 
         return AddToggleByName(thisPtr, pString, cs, bFixed, szFont, nFontHeight);
@@ -172,7 +273,7 @@ namespace ScreenDisplayHook
 
     static void __fastcall CScreenDisplay_OnFocus_Hook(int* thisPtr, int, bool bFocus)
     {
-        if (!s_fpsLimitCycle)
+        if (!s_fpsLimitCycle && !s_displayModeToggle)
         {
             CScreenDisplay_OnFocus(thisPtr, bFocus);
             return;
@@ -180,33 +281,65 @@ namespace ScreenDisplayHook
 
         if (bFocus)
         {
-            UpdateFPSLimitStrings();
-            g_FPSLimitSelection = MaxFPSToSelection(GetMaxFPS());
+            if (s_fpsLimitCycle)
+            {
+                UpdateFPSLimitStrings();
+                g_FPSLimitSelection = MaxFPSToSelection(GetMaxFPS());
+            }
+
+            if (s_displayModeToggle)
+            {
+                g_DisplayModeSelection = g_State.isWindowed;
+            }
+
             CScreenDisplay_OnFocus(thisPtr, bFocus);
 
-            CallControlUpdateData(s_fpsLimitCycle, true);
-            s_focusSelection = g_FPSLimitSelection;
+            if (s_fpsLimitCycle)
+            {
+                CallControlUpdateData(s_fpsLimitCycle, true);
+                s_focusSelection = g_FPSLimitSelection;
+            }
+
+            s_isScreenFocused = s_displayModeToggle != nullptr;
             return;
         }
 
+        s_isScreenFocused = false;
+
         bool isApplying = *reinterpret_cast<bool*>(reinterpret_cast<uintptr_t>(thisPtr) + SCREEN_DISPLAY_ESCAPE_OFFSET);
+        bool isDisplayModeChanged = false;
 
         if (isApplying)
         {
             CallScreenUpdateData(thisPtr, true);
 
             // MaxFPS is left alone unless another limit was picked
-            if (g_FPSLimitSelection != s_focusSelection)
+            if (s_fpsLimitCycle && g_FPSLimitSelection != s_focusSelection)
             {
                 ApplyFPSLimit(SelectionToMaxFPS(g_FPSLimitSelection));
+            }
+
+            // The renderer reads 'Windowed' when 'OnFocus' restarts it for a new resolution, V Sync or gamma
+            if (s_displayModeToggle && g_DisplayModeSelection != g_State.isWindowed)
+            {
+                SetConsoleVariableFloat("Windowed", g_DisplayModeSelection ? 1.0f : 0.0f);
+                isDisplayModeChanged = true;
             }
         }
 
         CScreenDisplay_OnFocus(thisPtr, bFocus);
 
-        if (isApplying && IsRefreshRateOutdated())
+        if (!isApplying)
+            return;
+
+        if ((s_fpsLimitCycle && IsRefreshRateOutdated()) || (isDisplayModeChanged && g_State.isWindowed != g_DisplayModeSelection))
         {
             RestartRender();
+        }
+
+        if (isDisplayModeChanged)
+        {
+            OnDisplayModeChanged();
         }
     }
 
@@ -220,8 +353,10 @@ namespace ScreenDisplayHook
         if (fontSize <= 0)
             return CScreenDisplay_Build(thisPtr);
 
-        s_rowHeight = fontSize + thisPtr[SCREEN_ITEM_SPACING_INDEX];
+        int rowCount = (DisplayModeMenuOption ? 1 : 0) + (FPSLimitMenuOption ? 1 : 0);
+        s_addedHeight = (fontSize + thisPtr[SCREEN_ITEM_SPACING_INDEX]) * rowCount;
         s_fpsLimitCycle = nullptr;
+        s_displayModeToggle = nullptr;
 
         s_isBuildingScreenDisplay = true;
         bool result = CScreenDisplay_Build(thisPtr);

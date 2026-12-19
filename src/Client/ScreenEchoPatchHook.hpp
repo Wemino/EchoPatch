@@ -87,6 +87,7 @@ namespace ScreenEchoPatchHook
         UNCAP_DISMEMBERMENT,
         GIB_FREQUENCY_CAP,
         DISABLE_HIP_FIRE_ACCURACY_PENALTY,
+        MISSION_STATISTICS,
         SETTING_COUNT
     };
 
@@ -188,6 +189,7 @@ namespace ScreenEchoPatchHook
         { CUSTOM_SCREEN_EXTRA,    "Extra",      "UncapDismemberment",            "IDS_HELP_UNCAP_DISMEMBERMENT",         true,  L"Uncap Dismemberment" },
         { CUSTOM_SCREEN_EXTRA,    "Extra",      "GibFrequencyCap",               "IDS_HELP_GIB_FREQUENCY_CAP",           true,  nullptr, false, "IDS_GIB_FREQUENCY_CAP",      1,   0,   10,  1,  &NumberText },
         { CUSTOM_SCREEN_EXTRA,    "Extra",      "DisableHipFireAccuracyPenalty", "IDS_HELP_ACCURACY_PENALTY",            true,  L"Accuracy Penalty", true },
+        { CUSTOM_SCREEN_EXTRA,    "Extra",      "MissionStatistics",             "IDS_HELP_MISSION_STATISTICS",          false, L"Mission Statistics" },
     };
 
     // Local settings
@@ -236,6 +238,10 @@ namespace ScreenEchoPatchHook
             // Extraction Point and Perseus Mandate already have it
             case DOOR_BASHING:
                 return g_State.CurrentFEARGame == FEAR;
+
+            // Not installed in multiplayer
+            case MISSION_STATISTICS:
+                return g_State.CurrentFEARGame != FEARMP;
         }
 
         return true;
@@ -293,6 +299,7 @@ namespace ScreenEchoPatchHook
             case UNCAP_DISMEMBERMENT: return UncapDismemberment;
             case GIB_FREQUENCY_CAP: return static_cast<float>(GibFrequencyCap);
             case DISABLE_HIP_FIRE_ACCURACY_PENALTY: return DisableHipFireAccuracyPenalty;
+            case MISSION_STATISTICS: return MissionStatistics;
         }
 
         return 0.0f;
@@ -687,6 +694,10 @@ namespace ScreenEchoPatchHook
 
             case DISABLE_LETTERBOX:
                 ApplyDisableLetterbox(value != 0.0f);
+                break;
+
+            case MISSION_STATISTICS:
+                MissionStatistics = value != 0.0f;
                 break;
         }
 

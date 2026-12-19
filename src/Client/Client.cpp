@@ -129,6 +129,11 @@ void(__cdecl* AutoDetectPerformanceSettings)() = nullptr;
 void(__thiscall* SetOption)(int, int, int, int, int) = nullptr;
 bool(__thiscall* SetQueuedConsoleVariable)(int, const char*, float, int) = nullptr;
 
+// MissionStatistics
+bool(__thiscall* WorldExists)(int, const char*) = nullptr;
+void(__thiscall* HUDBarRender)(int) = nullptr;
+const wchar_t*(__cdecl* LoadStringByID)(const char*) = nullptr;
+
 // SDLGamepadSupport
 bool(__thiscall* IsCommandOn)(int, int) = nullptr;
 bool(__thiscall* OnCommandOn)(int, int) = nullptr;
@@ -215,12 +220,12 @@ void(__thiscall* ApplyLocalRotationOffset)(int, float*) = nullptr;
 // HighFPSFixes & PlayerAnimationFixes
 void(__thiscall* UpdateOnGround)(int) = nullptr;
 
-// SDLGamepadSupport & ConsoleEnabled
+// SDLGamepadSupport & ConsoleEnabled & DisplayModeMenuOption
 static int(__stdcall* HookedWindowProc)(HWND, UINT, WPARAM, LPARAM) = nullptr;
 bool(__thiscall* ChangeState)(int, int, int) = nullptr;
 void(__thiscall* MsgBoxShow)(int, const wchar_t*, int, int, bool) = nullptr;
 void(__thiscall* MsgBoxHide)(int, int) = nullptr;
 
-// SDLGamepadSupport & FPSLimitMenuOption
+// SDLGamepadSupport & FPSLimitMenuOption & DisplayModeMenuOption
 const wchar_t* (__stdcall* LoadGameString)(int, char*) = nullptr;
 bool(__stdcall* DEditLoadModule)(const char*) = nullptr;

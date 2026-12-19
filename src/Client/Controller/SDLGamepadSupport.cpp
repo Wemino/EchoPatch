@@ -3,6 +3,7 @@
 #include "../../Globals.cpp"
 #include "../../Controller/Controller.hpp"
 #include "../../Controller/ScreenJoystickHook.hpp"
+#include "../Graphics/ScreenDisplayHook.hpp"
 #include "../../ClientFX/ClientFX.hpp"
 #include "../../Server/Server.hpp"
 #include "ConsoleMgr.hpp"
@@ -844,9 +845,9 @@ static void __fastcall ScreenDimsChanged_Hook(int thisPtr, int)
 	UpdateHUDScaling();
 }
 
-// ============================================
-//  SDLGamepadSupport & ConsoleEnabled
-// ============================================
+// ===============================================================
+//  SDLGamepadSupport & ConsoleEnabled & DisplayModeMenuOption
+// ===============================================================
 
 static int __stdcall HookedWindowProc_Hook(HWND hWnd, UINT Msg, WPARAM wParam, LPARAM lParam)
 {
@@ -881,6 +882,16 @@ static int __stdcall HookedWindowProc_Hook(HWND hWnd, UINT Msg, WPARAM wParam, L
 					return 1;
 				break;
 		}
+	}
+
+	if (DisplayModeMenuOption && !g_State.isConsoleOpen && Msg == WM_SYSKEYDOWN && wParam == VK_RETURN && (HIWORD(lParam) & KF_ALTDOWN))
+	{
+		if (!(HIWORD(lParam) & KF_REPEAT))
+		{
+			ScreenDisplayHook::RequestDisplayModeSwitch();
+		}
+
+		return 0;
 	}
 
 	if (SDLGamepadSupport)
@@ -924,9 +935,9 @@ static void __fastcall MsgBoxHide_Hook(int thisPtr, int, int a2)
 	g_State.isMsgBoxVisible = *(BYTE*)(thisPtr + 0x578);
 }
 
-// ===========================================================
-//  SDLGamepadSupport & FPSLimitMenuOption & EchoPatchMenu
-// ===========================================================
+// ===================================================================================
+//  SDLGamepadSupport & FPSLimitMenuOption & EchoPatchMenu & DisplayModeMenuOption
+// ===================================================================================
 
 static int stringDatabase = 0;
 
@@ -994,6 +1005,7 @@ static const wchar_t* __stdcall LoadGameString_Hook(int ptr, char* String)
 		case HashHelper::StringHashes::IDS_HELP_HOLD_DURATION:				return L"How long a button must be held to perform its hold action. Applies to every button.";
 		case HashHelper::StringHashes::IDS_HELP_RESTORE_BINDINGS:			return L"Restore the default controller button mapping.";
 		case HashHelper::StringHashes::IDS_HELP_FPS_LIMIT:					return L"Maximum framerate when V Sync is on.";
+		case HashHelper::StringHashes::IDS_HELP_DISPLAY_MODE:				return L"Fullscreen or windowed. Alt+Enter also switches between them.";
 
 		case HashHelper::StringHashes::IDS_SUPERSAMPLING:					return L"Supersampling";
 		case HashHelper::StringHashes::IDS_FIELD_OF_VIEW:					return L"Field of View";
@@ -1007,7 +1019,12 @@ static const wchar_t* __stdcall LoadGameString_Hook(int ptr, char* String)
 		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_DISPLAY:			return L"Field of view, HUD scaling and cutscene letterbox.";
 		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_MOUSE:			return L"Mouse sensitivity multiplier.";
 		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_MEMORY:			return L"Memory usage of the game.";
-		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_EXTRA:			return (g_State.CurrentFEARGame == FEAR) ? L"Flashlight, weapon capacity, door bashing, dismemberment and accuracy." : L"Flashlight, weapon capacity, dismemberment and accuracy.";		case HashHelper::StringHashes::IDS_HELP_HIGH_RESOLUTION_REFLECTIONS:	return L"Sharper reflections and security camera screens.";
+		case HashHelper::StringHashes::IDS_HELP_ECHOPATCH_EXTRA:
+			if (g_State.CurrentFEARGame == FEAR)
+				return L"Flashlight, weapon capacity, door bashing, dismemberment, accuracy and mission statistics.";
+
+			return (g_State.CurrentFEARGame == FEARMP) ? L"Flashlight, weapon capacity, dismemberment and accuracy." : L"Flashlight, weapon capacity, dismemberment, accuracy and mission statistics.";
+		case HashHelper::StringHashes::IDS_HELP_HIGH_RESOLUTION_REFLECTIONS:	return L"Sharper reflections and security camera screens.";
 		case HashHelper::StringHashes::IDS_HELP_DIRECTX_12:					return L"Renders the game with DirectX 12 instead of DirectX 9. The game stays on DirectX 9 when DirectX 12 cannot be used. Requires a restart.";
 		case HashHelper::StringHashes::IDS_HELP_SUPERSAMPLING:				return L"Renders the 3D scene at a higher resolution. Turns off FSAA.";
 		case HashHelper::StringHashes::IDS_HELP_MAXIMUM_MODEL_DETAIL:		return L"Always uses the most detailed models.";
@@ -1033,6 +1050,7 @@ static const wchar_t* __stdcall LoadGameString_Hook(int ptr, char* String)
 		case HashHelper::StringHashes::IDS_HELP_UNCAP_DISMEMBERMENT:		return L"Removes the limits on how often bodies get dismembered and how many dismembered bodies a level can have. Requires a restart.";
 		case HashHelper::StringHashes::IDS_HELP_GIB_FREQUENCY_CAP:			return L"How many kills have to pass after a body gibs before another body can gib. 0 removes the limit, the game uses 5. Requires a restart.";
 		case HashHelper::StringHashes::IDS_HELP_ACCURACY_PENALTY:			return L"Off removes the spread from moving, turning and recoil, as if zoomed in and standing still. Requires a restart.";
+		case HashHelper::StringHashes::IDS_HELP_MISSION_STATISTICS:			return L"Shows the accuracy, kills, head shots and times hit of the finished mission on the loading screen of the next one.";
 
 		case HashHelper::StringHashes::IDS_SELECT:							return L"Select";
 		case HashHelper::StringHashes::IDS_CATEGORY:						return L"Category";

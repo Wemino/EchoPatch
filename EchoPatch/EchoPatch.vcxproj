@@ -147,6 +147,7 @@
     <ClInclude Include="..\src\Client\Display\UnifyWeaponCameraPosition.cpp" />
     <ClInclude Include="..\src\Client\Extra\DisableHipFireAccuracyPenalty.cpp" />
     <ClInclude Include="..\src\Client\Extra\EnableCustomMaxWeaponCapacity.cpp" />
+    <ClInclude Include="..\src\Client\Extra\MissionStatistics.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixKeyboardInputLanguage.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixWaterReflections.cpp" />

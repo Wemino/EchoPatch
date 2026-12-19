@@ -6,6 +6,9 @@
 #include "../../Controller/Controller.hpp"
 #include "../Graphics/MaxFPS.cpp"
 
+// Alt+Enter of DisplayModeMenuOption, in ScreenDisplayHook.hpp
+namespace ScreenDisplayHook { void ApplyPendingDisplayMode(); }
+
 static LARGE_INTEGER performanceFrequency{};
 static LARGE_INTEGER lastFrameCounter{};
 
@@ -35,6 +38,11 @@ static int __fastcall MainGameLoop_Hook(int thisPtr, int)
     if (KeepRendererOnFocusLoss)
     {
         RecoverLostDevice();
+    }
+
+    if (DisplayModeMenuOption)
+    {
+        ScreenDisplayHook::ApplyPendingDisplayMode();
     }
 
     if (HighFPSFixes)

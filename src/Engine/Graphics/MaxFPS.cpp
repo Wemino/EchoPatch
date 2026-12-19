@@ -152,7 +152,7 @@ static void UpdateFpsLimiter()
 }
 
 // ====================================
-// MaxFPS & WindowStylePerMode & WindowedFixes
+// MaxFPS & WindowStylePerMode & WindowedFixes & HighResolutionVolumetricLights
 // ====================================
 
 static int __fastcall InitializePresentationParameters_Hook(DWORD* thisPtr, int, DWORD* a2, unsigned __int8 a3)
@@ -211,6 +211,13 @@ static int __fastcall InitializePresentationParameters_Hook(DWORD* thisPtr, int,
     thisPtr[100] = g_State.refreshRate;
 
     UpdateFpsLimiter();
+
+    // The game sets its stock values only for variables that don't exist yet
+    if (HighResolutionVolumetricLights)
+    {
+        if (g_State.volumetricLightSliceRes != 0.0f) SetConsoleVariableFloat_Hook("VolumetricLightSliceRes", g_State.volumetricLightSliceRes);
+        if (g_State.volumetricLightShadowSize != 0.0f) SetConsoleVariableFloat_Hook("VolumetricLightShadowSize", g_State.volumetricLightShadowSize);
+    }
 
     return res;
 }

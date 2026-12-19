@@ -9,6 +9,9 @@ int(__stdcall* SetConsoleVariableFloat)(const char*, float) = nullptr;
 // The arms and the weapon of CustomFOV are drawn nearer to the camera
 static constexpr float CUSTOM_FOV_NEAR_Z = 1.5f;
 
+// The stock 320x240 slice buffer and 128x128 shadow map are sized for 480 lines
+static constexpr float VOLUMETRIC_LIGHT_BASE_HEIGHT = 480.0f;
+
 static float GetCameraOffset(float fov)
 {
     constexpr float data[][2] = 
@@ -37,6 +40,11 @@ static float GetCameraOffset(float fov)
 static float GetNearZ(float nearZ)
 {
     return CustomFOV > DEFAULT_FOV && g_State.isWeaponInHand ? std::min(nearZ, CUSTOM_FOV_NEAR_Z) : nearZ;
+}
+
+static float GetVolumetricLightResolution(float resolution)
+{
+    return resolution * std::max(static_cast<float>(g_State.displayHeight), VOLUMETRIC_LIGHT_BASE_HEIGHT) / VOLUMETRIC_LIGHT_BASE_HEIGHT;
 }
 
 static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float fValue)
@@ -204,6 +212,24 @@ static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float 
 
                 if (HUDScaling)
                     fValue = 0.0f;
+            }
+            break;
+        }
+
+        case 'V':  // VolumetricLightSliceRes, VolumetricLightShadowSize
+        {
+            if (!HighResolutionVolumetricLights) break;
+
+            const uint32_t varHash = HashHelper::FNV1aRuntime(pszVarName);
+            if (varHash == HashHelper::CVarHashes::VolumetricLightSliceRes)
+            {
+                g_State.volumetricLightSliceRes = fValue;
+                fValue = GetVolumetricLightResolution(fValue);
+            }
+            else if (varHash == HashHelper::CVarHashes::VolumetricLightShadowSize)
+            {
+                g_State.volumetricLightShadowSize = fValue;
+                fValue = GetVolumetricLightResolution(fValue);
             }
             break;
         }

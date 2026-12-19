@@ -52,6 +52,7 @@ static void ReadConfig()
     OverrideMaxFPS = std::max(IniHelper::ReadFloat("Graphics", "OverrideMaxFPS", 0.0f), 0.0f);
     FPSLimitMenuOption = IniHelper::ReadInteger("Graphics", "FPSLimitMenuOption", 1) == 1;
     HighResolutionReflections = IniHelper::ReadInteger("Graphics", "HighResolutionReflections", 1) == 1;
+    HighResolutionVolumetricLights = IniHelper::ReadInteger("Graphics", "HighResolutionVolumetricLights", 1) == 1;
     NoLODBias = IniHelper::ReadInteger("Graphics", "NoLODBias", 1) == 1;
     SSAAScale = std::min(IniHelper::ReadFloat("Graphics", "SSAAScale", 1.0f), 4.0f);
     ReducedMipMapBias = IniHelper::ReadInteger("Graphics", "ReducedMipMapBias", 1) == 1;
@@ -71,6 +72,7 @@ static void ReadConfig()
     DisableLetterbox = IniHelper::ReadInteger("Display", "DisableLetterbox", 0) == 1;
     ForceWindowed = IniHelper::ReadInteger("Display", "ForceWindowed", 0) == 1;
     WindowStylePerMode = IniHelper::ReadInteger("Display", "WindowStylePerMode", 1) == 1;
+    DisplayModeMenuOption = IniHelper::ReadInteger("Display", "DisplayModeMenuOption", 1) == 1;
     FixDPIScaling = IniHelper::ReadInteger("Display", "FixDPIScaling", 1) == 1;
 
     // Controller
@@ -124,6 +126,7 @@ static void ReadConfig()
     DoorBashing = IniHelper::ReadInteger("Extra", "DoorBashing", 0) == 1;
     UncapDismemberment = IniHelper::ReadInteger("Extra", "UncapDismemberment", 0) == 1;
     GibFrequencyCap = IniHelper::ReadInteger("Extra", "GibFrequencyCap", 5);
+    MissionStatistics = IniHelper::ReadInteger("Extra", "MissionStatistics", 0) == 1;
     EnableCrashHandler = IniHelper::ReadInteger("Extra", "EnableCrashHandler", 1) == 1;
     LoadASIPlugins = IniHelper::ReadInteger("Extra", "LoadASIPlugins", 1) == 1;
     EchoPatchMenu = IniHelper::ReadInteger("Extra", "EchoPatchMenu", 1) == 1;
@@ -135,6 +138,11 @@ static void ReadConfig()
         auto [screenWidth, screenHeight] = SystemHelper::GetScreenResolution();
         g_State.screenWidth = screenWidth;
         g_State.screenHeight = screenHeight;
+    }
+
+    if (!WindowStylePerMode)
+    {
+        DisplayModeMenuOption = false;
     }
 
     // Check if we should skip everything directly

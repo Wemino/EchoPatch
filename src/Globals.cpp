@@ -168,6 +168,12 @@ struct GlobalState
 	float cameraFirstPersonLODBias = 0.0f;
 
 	// ======================
+	// HighResolutionVolumetricLights
+	// ======================
+	float volumetricLightSliceRes = 0.0f;
+	float volumetricLightShadowSize = 0.0f;
+
+	// ======================
 	// DisableLetterbox
 	// ======================
 	DWORD letterboxAddr = 0;
@@ -316,6 +322,7 @@ float MaxFPS = 0;
 float OverrideMaxFPS = 0;
 bool FPSLimitMenuOption = false;
 bool HighResolutionReflections = false;
+bool HighResolutionVolumetricLights = false;
 bool NoLODBias = false;
 float SSAAScale = 0;
 bool ReducedMipMapBias = false;
@@ -335,6 +342,7 @@ int AutoResolution = 0;
 bool DisableLetterbox = false;
 bool ForceWindowed = false;
 bool WindowStylePerMode = false;
+bool DisplayModeMenuOption = false;
 bool FixDPIScaling = false;
 
 // Controller
@@ -450,6 +458,7 @@ bool DisableHipFireAccuracyPenalty = false;
 bool DoorBashing = false;
 bool UncapDismemberment = false;
 int GibFrequencyCap = 0;
+bool MissionStatistics = false;
 bool EnableCrashHandler = false;
 bool LoadASIPlugins = false;
 bool EchoPatchMenu = false;

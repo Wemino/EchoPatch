@@ -1237,6 +1237,7 @@ namespace HashHelper
 
 		static constexpr uint32_t IDS_HELP_VSYNC = FNV1a("IDS_HELP_VSYNC");
 		static constexpr uint32_t IDS_HELP_FPS_LIMIT = FNV1a("IDS_HELP_FPS_LIMIT");
+		static constexpr uint32_t IDS_HELP_DISPLAY_MODE = FNV1a("IDS_HELP_DISPLAY_MODE");
 
 		static constexpr uint32_t IDS_SUPERSAMPLING = FNV1a("IDS_SUPERSAMPLING");
 		static constexpr uint32_t IDS_FIELD_OF_VIEW = FNV1a("IDS_FIELD_OF_VIEW");
@@ -1273,6 +1274,7 @@ namespace HashHelper
 		static constexpr uint32_t IDS_HELP_UNCAP_DISMEMBERMENT = FNV1a("IDS_HELP_UNCAP_DISMEMBERMENT");
 		static constexpr uint32_t IDS_HELP_GIB_FREQUENCY_CAP = FNV1a("IDS_HELP_GIB_FREQUENCY_CAP");
 		static constexpr uint32_t IDS_HELP_ACCURACY_PENALTY = FNV1a("IDS_HELP_ACCURACY_PENALTY");
+		static constexpr uint32_t IDS_HELP_MISSION_STATISTICS = FNV1a("IDS_HELP_MISSION_STATISTICS");
 	};
 
 	// Console variable name hashes
@@ -1284,6 +1286,8 @@ namespace HashHelper
 		static constexpr uint32_t ModelLODDistanceScale = FNV1a("ModelLODDistanceScale");
 		static constexpr uint32_t CameraFirstPersonLODBias = FNV1a("CameraFirstPersonLODBias");
 		static constexpr uint32_t AntiAliasFSOverSample = FNV1a("AntiAliasFSOverSample");
+		static constexpr uint32_t VolumetricLightSliceRes = FNV1a("VolumetricLightSliceRes");
+		static constexpr uint32_t VolumetricLightShadowSize = FNV1a("VolumetricLightShadowSize");
 
 		// Gamepad
 		static constexpr uint32_t GPadAimSensitivity = FNV1a("GPadAimSensitivity");
