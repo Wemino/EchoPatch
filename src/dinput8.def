@@ -6,3 +6,4 @@ EXPORTS
 	DllRegisterServer = Hook_DllRegisterServer PRIVATE
 	DllUnregisterServer = Hook_DllUnregisterServer PRIVATE
 	GetdfDIJoystick = Hook_GetdfDIJoystick
+	DriverProc = MP3DriverProc

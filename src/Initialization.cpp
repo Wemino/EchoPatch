@@ -34,6 +34,7 @@ static void ReadConfig()
     FixSoundWrapperLoading = IniHelper::ReadInteger("Fixes", "FixSoundWrapperLoading", 1) == 1;
     FixHWMixing = IniHelper::ReadInteger("Fixes", "FixHWMixing", 1) == 1;
     FixSoundWindow = IniHelper::ReadInteger("Fixes", "FixSoundWindow", 1) == 1;
+    FixMissingMP3Codec = IniHelper::ReadInteger("Fixes", "FixMissingMP3Codec", 1) == 1;
     FixScriptedAnimationCrash = IniHelper::ReadInteger("Fixes", "FixScriptedAnimationCrash", 1) == 1;
     FixTranslucentRendering = IniHelper::ReadInteger("Fixes", "FixTranslucentRendering", 1) == 1;
     FixWaterReflections = IniHelper::ReadInteger("Fixes", "FixWaterReflections", 1) == 1;
@@ -363,6 +364,7 @@ static void Init()
     ApplyFixRAMDetection();
     ApplyFixKeyboardInputLanguage();
     ApplyFixSoundWindow();
+    ApplyFixMissingMP3Codec();
     ApplyFixScriptedAnimationCrash();
     ApplyFixWindow();
     ApplyWindowStylePerMode();

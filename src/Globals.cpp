@@ -305,6 +305,7 @@ bool WindowedFixes = false;
 bool FixSoundWrapperLoading = false;
 bool FixHWMixing = false;
 bool FixSoundWindow = false;
+bool FixMissingMP3Codec = false;
 bool FixScriptedAnimationCrash = false;
 bool FixTranslucentRendering = false;
 bool FixWaterReflections = false;

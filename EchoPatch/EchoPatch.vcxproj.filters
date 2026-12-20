@@ -64,6 +64,9 @@
     <ClInclude Include="..\include\MinHook.hpp">
       <Filter>include</Filter>
     </ClInclude>
+    <ClInclude Include="..\include\minimp3.h">
+      <Filter>include</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Addresses.cpp" />
     <ClInclude Include="..\src\Client\Client.cpp">
       <Filter>Client</Filter>
@@ -249,6 +252,9 @@
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixKeyboardInputLanguage.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\FixMissingMP3Codec.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixTranslucentRendering.cpp">

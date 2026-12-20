@@ -133,6 +133,7 @@
     <ClInclude Include="..\include\ini.hpp" />
     <ClInclude Include="..\include\LAAPatcher.hpp" />
     <ClInclude Include="..\include\MinHook.hpp" />
+    <ClInclude Include="..\include\minimp3.h" />
     <ClInclude Include="..\src\Addresses.cpp" />
     <ClInclude Include="..\src\Client\Client.cpp" />
     <ClInclude Include="..\src\Client\Client.hpp" />
@@ -196,6 +197,7 @@
     <ClInclude Include="..\src\Engine\Fixes\FixAspectRatioBlur.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixDirectInputFps.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixKeyboardInputLanguage.cpp" />
+    <ClInclude Include="..\src\Engine\Fixes\FixMissingMP3Codec.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixTranslucentRendering.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixNvidiaShadowCorruption.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixRAMDetection.cpp" />

@@ -27,6 +27,7 @@
 #include "Engine/Misc/TextureWrapperHook.cpp"
 #include "Engine/Misc/DeviceCreationHook.cpp"
 #include "Engine/Fixes/FixSoundWindow.cpp"
+#include "Engine/Fixes/FixMissingMP3Codec.cpp"
 #include "Engine/Fixes/FixScriptedAnimationCrash.cpp"
 #include "Engine/Console/EngineInterfaces.cpp"
 #include "Engine/Console/ClassTicks.cpp"
@@ -94,6 +95,7 @@
 #pragma comment(lib, "SDL3-static.lib")
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "windowscodecs.lib")
+#pragma comment(lib, "msacm32.lib")
 
 bool OnProcessAttach(HMODULE hModule)
 {

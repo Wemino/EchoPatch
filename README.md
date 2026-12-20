@@ -453,7 +453,7 @@ The menu can be disabled by setting `EchoPatchMenu = 0` in `EchoPatch.ini`.
 - [MinHook](https://github.com/TsudaKageyu/minhook) for hooking.  
 - [mINI](https://github.com/metayeti/mINI) for INI file handling.
 - [ImGui](https://github.com/ocornut/imgui) for the console interface.
+- [minimp3](https://github.com/lieff/minimp3) for MP3 decoding.
 - [Methanhydrat](https://community.pcgamingwiki.com/files/file/789-directinput-fps-fix/) for identifying the FPS drop root cause.  
 - [Vityacv](https://github.com/Vityacv) for identifying the extra latency caused by SetWindowsHookEx.
-
 - [CRASHARKI](https://github.com/CRASHARKI) for the logo.
