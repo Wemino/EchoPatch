@@ -37,6 +37,7 @@ static void ReadConfig()
     FixMissingMP3Codec = IniHelper::ReadInteger("Fixes", "FixMissingMP3Codec", 1) == 1;
     FixScriptedAnimationCrash = IniHelper::ReadInteger("Fixes", "FixScriptedAnimationCrash", 1) == 1;
     FixTranslucentRendering = IniHelper::ReadInteger("Fixes", "FixTranslucentRendering", 1) == 1;
+    FixZFighting = IniHelper::ReadInteger("Fixes", "FixZFighting", 1) == 1;
     FixWaterReflections = IniHelper::ReadInteger("Fixes", "FixWaterReflections", 1) == 1;
     FixDoorCollision = IniHelper::ReadInteger("Fixes", "FixDoorCollision", 1) == 1;
     KeepRendererOnFocusLoss = IniHelper::ReadInteger("Fixes", "KeepRendererOnFocusLoss", 1) == 1;
@@ -359,6 +360,7 @@ static void Init()
     ApplyOptimizeSaveSpeed();
     ApplyFixNvidiaShadowCorruption();
     ApplyFixTranslucentRendering();
+    ApplyFixZFighting();
     ApplyFixAspectRatioBlur();
     ApplyFastVRAMDetection();
     ApplyFixRAMDetection();

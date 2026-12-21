@@ -70,6 +70,12 @@ enum class Addr
 	LightTranslucentObjects,
 	LightTranslucentDirectional,
 
+	// FixZFighting
+	RenderScene,
+	BuildSceneView,
+	SetSceneTransforms,
+	ClearSceneDepth,
+
 	// FixKeyboardInputLanguage
 	GetDeviceObjectName,
 	GetDeviceObjectDesc,
@@ -256,6 +262,12 @@ namespace
 		/* RenderSortedList                 */ { 0x10FFF0, 0x110110, 0x1B0EE0, 0x1B2460 },
 		/* LightTranslucentObjects          */ { 0x116EA0, 0x116FC0, 0x1BC150, 0x1BDBF0 },
 		/* LightTranslucentDirectional      */ { 0x117010, 0x117130, 0x1BC2C0, 0x1BDD60 },
+
+		// FixZFighting
+		/* RenderScene                      */ { 0x110680, 0x1107A0, 0x1B1FE0, 0x1B3560 },
+		/* BuildSceneView                   */ { 0x109750, 0x109870, 0x1A7180, 0x1A8850 },
+		/* SetSceneTransforms               */ {  0xFFC80,  0xFFDA0, 0x1998D0, 0x19AF00 },
+		/* ClearSceneDepth                  */ { 0x1184BB, 0x1185DB, 0x1BD89B, 0x1BF33B },
 
 		// FixKeyboardInputLanguage
 		/* GetDeviceObjectName              */ {  0x815A0,  0x816C0,  0xB52D0,  0xB6350 },

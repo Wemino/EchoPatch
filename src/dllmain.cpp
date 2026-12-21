@@ -24,6 +24,7 @@
 #include "Engine/Graphics/SSAAScale.cpp"
 #include "Engine/Fixes/FixNvidiaShadowCorruption.cpp"
 #include "Engine/Fixes/FixTranslucentRendering.cpp"
+#include "Engine/Fixes/FixZFighting.cpp"
 #include "Engine/Misc/TextureWrapperHook.cpp"
 #include "Engine/Misc/DeviceCreationHook.cpp"
 #include "Engine/Fixes/FixSoundWindow.cpp"
@@ -62,6 +63,7 @@
 #include "ClientFX/Fixes/HighFPSFixes.cpp"
 #include "ClientFX/Controller/Controller.cpp"
 #include "ClientFX/Fixes/FixTranslucentRenderingFX.cpp"
+#include "ClientFX/Fixes/FixZFightingFX.cpp"
 #include "ClientFX/Fixes/EffectFixes.cpp"
 #include "ClientFX/ClientFXPatch.cpp"
 

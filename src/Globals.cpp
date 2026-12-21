@@ -308,6 +308,7 @@ bool FixSoundWindow = false;
 bool FixMissingMP3Codec = false;
 bool FixScriptedAnimationCrash = false;
 bool FixTranslucentRendering = false;
+bool FixZFighting = false;
 bool FixWaterReflections = false;
 bool FixDoorCollision = false;
 bool KeepRendererOnFocusLoss = false;

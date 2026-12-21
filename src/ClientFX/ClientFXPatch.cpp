@@ -8,6 +8,7 @@ void ApplyClientFXPatch()
     ApplyHighFPSFixesClientFXPatch();
     ApplyControllerClientFXPatch();
     ApplyFixTranslucentRenderingClientFXPatch();
+    ApplyFixZFightingClientFXPatch();
     ApplyEffectFixesClientFXPatch();
     HookHelper::EndBatch();
 }
