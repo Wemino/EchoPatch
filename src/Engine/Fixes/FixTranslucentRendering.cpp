@@ -10,7 +10,6 @@ constexpr int TechniqueAmbient = 0;
 constexpr int TechniqueTranslucent = 1;
 constexpr int TechniquePoint = 2;
 constexpr int TechniqueDirectional = 6;
-constexpr int TechniqueFogVolume = 13;
 
 // Each group of glass costs a light pass, more groups are lit together
 constexpr size_t MaxGlassGroups = 4;
@@ -35,7 +34,6 @@ struct ObjectBox
 
 struct GlassPane : ObjectBox
 {
-    bool isOverBloodPool;
     int group;
     int limit;
     int first;
@@ -54,7 +52,6 @@ struct TranslucentObject
     bool usesLastFrame;
     bool isAdditive;
     bool isMultiplied;
-    bool isBlood;
     int order;
     int layer;
     int firstSlot;
@@ -96,7 +93,6 @@ static std::vector<TranslucentObject> translucentObjects;
 static std::unordered_map<int, TranslucentObject> translucentOrder;
 static int spareLightList[3] = {};
 static std::vector<MovedDecal> movedDecals;
-static std::vector<int> bloodPools;
 
 // ===========================
 // FixTranslucentRendering
@@ -138,26 +134,12 @@ static bool UsesLastFrame(int material, int variant)
     return getParameterByName(effect, nullptr, "tLastFrameMap") != nullptr;
 }
 
-// The material keeps the name of its file
-static bool IsBloodMaterial(int materialInstance)
-{
-    int resource = *(int*)(materialInstance + 0x14);
-    return resource && StrStrIA(*(const char**)(resource + 0x18), "Blood");
-}
-
-static bool HasTechnique(int material, int technique, int variant)
-{
-    if (!material) return false;
-
-    int techniqueMaterial = *(int*)(material + 4 + (technique * 3 + variant) * 4);
-    return techniqueMaterial && GetTechnique(techniqueMaterial, technique, variant);
-}
-
 static bool HasLightTechnique(int material, int variant)
 {
     for (int technique = TechniquePoint; technique <= TechniqueDirectional; technique++)
     {
-        if (HasTechnique(material, technique, variant))
+        int techniqueMaterial = *(int*)(material + 4 + (technique * 3 + variant) * 4);
+        if (techniqueMaterial && GetTechnique(techniqueMaterial, technique, variant))
             return true;
     }
 
@@ -372,6 +354,7 @@ static int GetGlassSide(const ObjectBox& glass, const float* cameraPos, const Tr
 
     if (axis == -1) return 0;
 
+    bool isPaint = translucent.isMultiplied && IsWorldModel(translucent.object);
     float direction = camera[axis] > 0.0f ? -1.0f : 1.0f;
     float farthest = center[axis] * direction + GetExtent(box, glass.axes[axis]);
     if (farthest <= -fabsf(camera[axis])) return 0;
@@ -401,7 +384,7 @@ static int GetGlassSide(const ObjectBox& glass, const float* cameraPos, const Tr
     else
     {
         // The box of a particle system can reach through a glass, its position is where the particles come from
-        float margin = IsWorldModel(translucent.object) ? GlassMargin : 1.0f;
+        float margin = isPaint ? 0.0f : (IsWorldModel(translucent.object) ? GlassMargin : 1.0f);
         side = ToGlassSpace(glass, axis, source) * direction > glass.size[axis] + margin ? 1 : -1;
         centerSide = center[axis] * direction > 0.0f ? 1 : -1;
 
@@ -415,34 +398,13 @@ static int GetGlassSide(const ObjectBox& glass, const float* cameraPos, const Tr
     return translucent.order == OrderPaint && side == -1 && farthest > glass.size[axis] + GlassMargin ? 2 : side;
 }
 
-static const GlassPane& AddGlass(int entry)
+static void AddGlass(int entry)
 {
-    int id = GetGlassId(entry);
-    if (glassPanes.contains(id)) return glassPanes[id];
-
-    GlassPane& glass = glassPanes[id];
-    glass = GetGlassPane(entry);
-
-    for (int object : bloodPools)
+    auto [it, isNew] = glassPanes.try_emplace(GetGlassId(entry));
+    if (isNew)
     {
-        TranslucentObject pool{};
-        pool.object = object;
-        pool.order = OrderNormal;
-
-        if (GetObjectBox(object, pool.box) && GetGlassSide(glass, (float*)(lightScene + 0x288), pool) > 0)
-            glass.isOverBloodPool = true;
+        it->second = GetGlassPane(entry);
     }
-
-    return glass;
-}
-
-// The blood pools are drawn right after the light passes, over the light of the glass in front of them
-static bool IsGlassDeferred(int entry)
-{
-    if (glassPass == GlassPass::Main) return !AddGlass(entry).isOverBloodPool;
-
-    auto it = glassPanes.find(GetGlassId(entry));
-    return it == glassPanes.end() || !it->second.isOverBloodPool;
 }
 
 static bool IsDecalOnGlass(int object, const ObjectBox& glass)
@@ -551,14 +513,34 @@ static void FindPlaces(GlassPane& pane)
     }
 }
 
+static float GetGlassDistance(const ObjectBox& glass, const float* cameraPos)
+{
+    float distance = 0.0f;
+    for (int i = 0; i < 3; i++)
+    {
+        float delta = std::max(fabsf(ToGlassSpace(glass, i, cameraPos)) - glass.size[i], 0.0f);
+        distance += delta * delta;
+    }
+
+    return distance;
+}
+
+static bool HasPaintBetween(const GlassPane& back, const GlassPane& front)
+{
+    for (int i = 0; i < (int)translucentObjects.size(); i++)
+    {
+        if (translucentObjects[i].order == OrderPaint && back.sides[i] == -1 && front.sides[i] == 1) return true;
+    }
+
+    return false;
+}
+
 static void PlanGlassGroups(const float* cameraPos)
 {
     int count = (int)translucentObjects.size();
 
     for (auto& [id, glass] : glassPanes)
     {
-        if (glass.isOverBloodPool) continue;
-
         glass.sides.assign(count, 0);
         glass.limit = count;
         sortedPanes.push_back(&glass);
@@ -591,15 +573,20 @@ static void PlanGlassGroups(const float* cameraPos)
         FindPlaces(*glass);
     }
 
-    std::sort(sortedPanes.begin(), sortedPanes.end(), [](const GlassPane* a, const GlassPane* b) { return a->last < b->last; });
+    std::sort(sortedPanes.begin(), sortedPanes.end(), [cameraPos](const GlassPane* a, const GlassPane* b) { return a->last != b->last ? a->last < b->last : GetGlassDistance(*a, cameraPos) > GetGlassDistance(*b, cameraPos); });
 
     int groupLast = -1;
-    for (GlassPane* glass : sortedPanes)
+    auto groupStart = sortedPanes.begin();
+    for (auto it = sortedPanes.begin(); it != sortedPanes.end(); it++)
     {
-        if (glassGroups.empty() || glass->first > groupLast)
+        GlassPane* glass = *it;
+        bool hasPaintBetween = std::any_of(groupStart, it, [glass](const GlassPane* back) { return HasPaintBetween(*back, *glass); });
+
+        if (glassGroups.empty() || glass->first > groupLast || hasPaintBetween)
         {
-            glassGroups.push_back(glass->first);
+            glassGroups.push_back(glassGroups.empty() ? glass->first : std::max(glass->first, glassGroups.back()));
             groupLast = glass->last;
+            groupStart = it;
         }
 
         glassGroups.back() = std::max(glassGroups.back(), glass->first);
@@ -863,7 +850,7 @@ static void MovePaintAfterObjects(const float* cameraPos, bool hasGlass)
     }
 }
 
-// Paint is multiplied with what is already drawn, the light of a glass added after it washes it out
+// Paint is multiplied with what is already drawn, in front of a glass that includes its light
 static void MovePaintAfterGlass(const float* cameraPos)
 {
     int count = (int)translucentObjects.size();
@@ -873,9 +860,24 @@ static void MovePaintAfterGlass(const float* cameraPos)
     {
         for (int i = 0; i < count; i++)
         {
-            bool isPaintInFront = translucentObjects[i].order == OrderPaint && glass->sides[i] != 1;
-            if (glass->sides[i] != 0 && (isPaintInFront || translucentObjects[i].isBlood))
+            if (translucentObjects[i].order == OrderPaint && glass->sides[i] == -1)
                 slots[i] = std::max(slots[i], glass->group + 1);
+        }
+    }
+
+    // Paint on the back of a glass is in front of everything behind it
+    for (const GlassPane* glass : sortedPanes)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            TranslucentObject& paint = translucentObjects[i];
+            if (paint.order != OrderPaint || glass->sides[i] != 1 || !IsPaintOnGlass(paint, *glass)) continue;
+
+            paint.order = OrderNormal;
+            paint.index = count + i;
+            paint.slot = glass->group;
+            paint.lastSlot = glass->group;
+            slots[i] = 0;
         }
     }
 
@@ -893,7 +895,7 @@ static void MovePaintAfterGlass(const float* cameraPos)
                 slots[i] = slots[back];
         }
 
-        if (!translucent.isBlood && !translucent.isAdditive)
+        if (!translucent.isAdditive)
             slots[i] = std::min(slots[i], translucent.lastSlot);
     }
 
@@ -955,16 +957,6 @@ static void MoveMarksAfterObjects(const float* cameraPos)
     }
 }
 
-// Glass over a blood pool is lit before the translucent objects behind it
-static bool IsOnLitGlass(const TranslucentObject& translucent)
-{
-    return std::any_of(glassPanes.begin(), glassPanes.end(), [&translucent](const auto& pane)
-    {
-        const GlassPane& glass = pane.second;
-        return glass.isOverBloodPool && (translucent.order == OrderPaint ? IsPaintOnGlass(translucent, glass) : IsDecalOnGlass(translucent.object, glass));
-    });
-}
-
 static void SortTranslucentObjects(int list, const float* cameraPos, int variant, bool hasGlass)
 {
     int entrySize = g_State.IsExpansion() ? 0x2C : 0x28;
@@ -987,10 +979,6 @@ static void SortTranslucentObjects(int list, const float* cameraPos, int variant
         const char* shader = *(const char**)**(int**)(entry + 4);
         translucent.isAdditive = (isNew || translucent.isAdditive) && strstr(shader, "Translucent\\additive");
         translucent.isMultiplied = (isNew || translucent.isMultiplied) && strstr(shader, "Translucent\\multiply");
-
-        // Blood painted on the level, not the one of the effects
-        if (translucent.isMultiplied && IsWorldModel(object) && IsBloodMaterial(*(int*)(entry + 4)))
-            translucent.isBlood = true;
 
         // The game sorts equal distances by technique, material and object
         std::array<DWORD, 3> tieBreak = { *(DWORD*)entry, *(DWORD*)(entry + 4), *(DWORD*)(entry + 8) };
@@ -1030,8 +1018,6 @@ static void SortTranslucentObjects(int list, const float* cameraPos, int variant
 
     for (auto& [id, translucent] : translucentOrder)
     {
-        translucent.isBlood &= translucent.isMultiplied;
-
         if (translucent.isMultiplied && translucent.order == OrderNormal)
         {
             // Some blood splats, footprints and handprints are sprites that lie on the level
@@ -1045,9 +1031,6 @@ static void SortTranslucentObjects(int list, const float* cameraPos, int variant
                 translucent.order = OrderPaint;
             }
         }
-
-        if (translucent.order <= OrderDecal && translucent.id == translucent.object && IsOnLitGlass(translucent))
-            translucent.order = OrderNormal;
 
         translucentObjects.push_back(translucent);
     }
@@ -1126,7 +1109,7 @@ static void SortTranslucentObjects(int list, const float* cameraPos, int variant
         {
             // Marks of a model are on its own glass
             bool isOnGlass = decal.id != decal.object ? decal.object == glassId : IsDecalOnGlass(decal.object, glass);
-            if (glass.isOverBloodPool || !isOnGlass) continue;
+            if (!isOnGlass) continue;
 
             decal.slot = std::max(decal.slot, glass.group + 1);
             glass.sides[i] = -1;
@@ -1231,10 +1214,6 @@ static int __fastcall LightPasses_Hook(int thisPtr, int, int scene, int visibleO
     lightVariant = variant;
     glassPanes.clear();
 
-    // Render targets without fog volumes don't draw the blood pools
-    if (!(**(uint8_t**)(scene + 0x314) & 0x20))
-        bloodPools.clear();
-
     int result = LightPasses(thisPtr, scene, visibleObjects, variant);
 
     glassPass = GlassPass::None;
@@ -1282,11 +1261,16 @@ static bool __fastcall RenderListIsEmpty_Hook(int list, int)
         int material = **(int**)(entry + 4);
         if (!material || !HasLightTechnique(material, lightVariant)) continue;
 
-        if (!IsLightOnlyMaterial(material, lightVariant) || !IsGlassDeferred(entry))
+        if (!IsLightOnlyMaterial(material, lightVariant))
         {
             hasLit = true;
         }
-        else if (glassPass == GlassPass::Main || IsGlassInGroup(GetGlassId(entry)))
+        else if (glassPass == GlassPass::Main)
+        {
+            AddGlass(entry);
+            hasLightOnly = true;
+        }
+        else if (IsGlassInGroup(GetGlassId(entry)))
         {
             hasLightOnly = true;
         }
@@ -1308,21 +1292,6 @@ static int __fastcall ComputeSortKeys_Hook(int list, int, float* cameraPos, int 
     int result = ComputeSortKeys(list, cameraPos, technique, variant);
     int entrySize = g_State.IsExpansion() ? 0x2C : 0x28;
 
-    // The list of the ambient pass also has the fog volumes
-    if (technique == TechniqueAmbient)
-    {
-        bloodPools.clear();
-
-        for (int entry = *(int*)(list + 4); entry != *(int*)(list + 8); entry += entrySize)
-        {
-            int object = *(int*)(entry + 8);
-            if (object && HasTechnique(**(int**)(entry + 4), TechniqueFogVolume, variant) && IsBloodMaterial(*(int*)(entry + 4)))
-                bloodPools.push_back(object);
-        }
-
-        return result;
-    }
-
     // Each object is checked from its own material, the light technique can come from a parent, fallback or detail level material
     if (glassPass != GlassPass::None && technique >= TechniquePoint && technique <= TechniqueDirectional)
     {
@@ -1330,11 +1299,12 @@ static int __fastcall ComputeSortKeys_Hook(int list, int, float* cameraPos, int 
         {
             if (!*(int*)entry) continue;
 
-            bool lightOnly = IsLightOnlyMaterial(**(int**)(entry + 4), variant) && IsGlassDeferred(entry);
+            bool lightOnly = IsLightOnlyMaterial(**(int**)(entry + 4), variant);
 
             // Left without technique like the materials missing it, the glass is drawn again during the translucent pass
             if (glassPass == GlassPass::Main && lightOnly)
             {
+                AddGlass(entry);
                 *(int*)entry = 0;
                 lightOnlySkipped = true;
             }
