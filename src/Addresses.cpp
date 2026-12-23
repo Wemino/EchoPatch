@@ -22,9 +22,11 @@ enum class Addr
 	RigidBodyKeyframe,
 	RigidBodySoftKeyframe,
 	RigidBodyTerm,
+	RigidBodyTeleport,
 	RigidBodySetKeyframed,
 	RigidBodyApplyForce,
 	RigidBodyApplyTorque,
+	BreakableBuildJacobian,
 	RigidBodyMarkTransformDirty,
 	ObjectMarkAttachmentsDirty,
 
@@ -215,9 +217,11 @@ namespace
 		/* RigidBodyKeyframe                */ {  0x4B230,  0x4B350,  0x68ED0,  0x69B40 },
 		/* RigidBodySoftKeyframe            */ {  0x3ACE0,  0x3AE00,  0x526A0,  0x53340 },
 		/* RigidBodyTerm                    */ {  0x4ABA0,  0x4ACC0,  0x68840,  0x694B0 },
+		/* RigidBodyTeleport                */ {  0x4AD10,  0x4AE30,  0x689B0,  0x69620 },
 		/* RigidBodySetKeyframed            */ {  0x4BF10,  0x4C030,  0x69DB0,  0x6AA20 },
 		/* RigidBodyApplyForce              */ {  0x4B760,  0x4B880,  0x69560,  0x6A1D0 },
 		/* RigidBodyApplyTorque             */ {  0x4B980,  0x4BAA0,  0x69780,  0x6A3F0 },
+		/* BreakableBuildJacobian           */ {  0x4A050,  0x4A170,  0x66D80,  0x679F0 },
 		/* RigidBodyMarkTransformDirty      */ {  0x4B200,  0x4B320,  0x68EA0,  0x69B10 },
 		/* ObjectMarkAttachmentsDirty       */ {  0x29220,  0x29340,  0x3B240,  0x3B420 },
 

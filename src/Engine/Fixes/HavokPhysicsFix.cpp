@@ -4,8 +4,8 @@
 #include "../../Addresses.cpp"
 
 #include <algorithm>
-#include <cstddef>
-#include <memory>
+#include <unordered_map>
+#include <vector>
 #include <emmintrin.h>
 
 void(__thiscall* PhysicsSimUpdate)(uintptr_t, float, float, unsigned int) = nullptr;
@@ -15,9 +15,11 @@ int(__thiscall* hkWorldStepDeltaTime)(uintptr_t, float) = nullptr;
 uint8_t(__thiscall* RigidBodyKeyframe)(uintptr_t, const float*, float) = nullptr;
 void* RigidBodySoftKeyframe = nullptr;
 int(__thiscall* RigidBodyTerm)(uintptr_t) = nullptr;
+int(__thiscall* RigidBodyTeleport)(uintptr_t, const float*) = nullptr;
 void(__thiscall* RigidBodySetKeyframed)(uintptr_t, bool) = nullptr;
 int(__thiscall* RigidBodyApplyForce)(uintptr_t, const float*, const float*) = nullptr;
 int(__thiscall* RigidBodyApplyTorque)(uintptr_t, const float*) = nullptr;
+void(__thiscall* BreakableBuildJacobian)(uintptr_t, uintptr_t, uintptr_t) = nullptr;
 void(__thiscall* RigidBodyMarkTransformDirty)(uintptr_t) = nullptr;
 void(__thiscall* ObjectMarkAttachmentsDirty)(uintptr_t) = nullptr;
 
@@ -27,18 +29,30 @@ void(__thiscall* ObjectMarkAttachmentsDirty)(uintptr_t) = nullptr;
 
 // hkWorld
 static constexpr uintptr_t OFF_WORLD_ACTIVE_ISLANDS = 0x08;
-static constexpr uintptr_t OFF_WORLD_INACTIVE_ISLANDS = 0x14;
+static constexpr uintptr_t OFF_WORLD_SLEEP_CHECK_INTERVAL = 0x30;
+static constexpr uintptr_t OFF_WORLD_ISLAND_LISTENERS = 0x78;
 static constexpr uintptr_t OFF_WORLD_SOLVER_STEPS = 0x17C;
 static constexpr uintptr_t OFF_WORLD_SOLVER_INV_STEPS = 0x180;
 static constexpr uintptr_t OFF_WORLD_QUERY_INV_STEPS = 0x1AC;
 
 // hkSimulationIsland
+static constexpr uintptr_t OFF_ISLAND_IS_ACTIVE = 0x29;
+static constexpr uintptr_t OFF_ISLAND_STILL_CHECKS = 0x2C;
+static constexpr uintptr_t OFF_ISLAND_SLEEP_CHECK_TIME = 0x34;
+static constexpr uintptr_t OFF_ISLAND_LONG_SLEEP_CHECK_TIME = 0x38;
 static constexpr uintptr_t OFF_ISLAND_ENTITIES = 0x3C;
 
 // hkRigidBody
 static constexpr uintptr_t OFF_ENTITY_WORLD = 0x08;
+static constexpr uintptr_t OFF_ENTITY_SHAPE = 0x0C;
+static constexpr uintptr_t OFF_ENTITY_COLLISION_FILTER = 0x28;
 static constexpr uintptr_t OFF_ENTITY_PROPERTIES = 0x30;
 static constexpr uintptr_t OFF_ENTITY_MOTION = 0x3C;
+static constexpr uintptr_t OFF_ENTITY_REQUEST_INDEX = 0x42; // Padding
+static constexpr uintptr_t OFF_ENTITY_ISLAND = 0x44;
+
+// hkShape
+static constexpr size_t VT_SHAPE_GET_AABB = 0x18 / 4;
 
 // hkMotion
 static constexpr uintptr_t OFF_MOTION_CENTER_OF_MASS_LOCAL = 0x20;
@@ -49,25 +63,52 @@ static constexpr uintptr_t OFF_MOTION_CENTER_OF_MASS = 0x70;
 static constexpr uintptr_t OFF_MOTION_TRANSFORM = 0x80;
 static constexpr size_t VT_MOTION_GET_TYPE = 0x18 / 4;
 
+// hkConstraint
+static constexpr size_t VT_CONSTRAINT_GET_RESULTS = 0x14 / 4;
+static constexpr size_t VT_CONSTRAINT_GET_RESULT_COUNT = 0x18 / 4;
+
+// hkBreakableConstraint
+static constexpr uintptr_t OFF_BREAKABLE_CONSTRAINT = 0x20;
+static constexpr uintptr_t OFF_BREAKABLE_IS_BROKEN = 0x2C;
+static constexpr uintptr_t OFF_BREAKABLE_LISTENER = 0x30;
+
 static constexpr uintptr_t OFF_SIM_WORLD = 0x1C;
 static constexpr uintptr_t OFF_RIGID_BODY_OWNER = 0x08;
 static constexpr uintptr_t OFF_RIGID_BODY_ENTITY = 0x10;
 
+static constexpr uintptr_t OFF_OWNER_NEXT_UPDATED = 0x50;
 static constexpr size_t VT_OWNER_ON_PHYSICS_UPDATE = 0x38 / 4;
 
 static constexpr int MOTION_DYNAMIC = 1;
 static constexpr int MOTION_STABILIZED_BOX_INERTIA = 5;
 static constexpr int MOTION_KEYFRAMED = 6;
 
+static constexpr uint32_t COLLISION_GROUP_MASK = 0x1F;
+static constexpr uint32_t COLLISION_GROUP_NON_SOLID = 1;
+
 static constexpr float GAME_TO_HAVOK_SCALE = 0.01f;
 static constexpr int MAX_TICKS_PER_FRAME = 8;
 static constexpr float SNAP_DISTANCE = 4.0f;
+static constexpr float AWAKE_SPEED = 0.5f;
+static constexpr uint8_t STILL_CHECKS_BEFORE_SLEEP = 5;
 
 static constexpr int MAX_SUBSTEPS = 4;
 static constexpr float SUBSTEP_TRAVEL = 0.05f;
 static constexpr float LIMB_RADIUS = 0.25f;
 static constexpr int SUBSTEP_BODY_BUDGET = 256;
 static constexpr int MAX_SUBSTEPPED_TICKS_PER_FRAME = 2;
+static constexpr float ONE_SOLVER_STEP_FRICTION = 0.72f;
+static constexpr float TWO_SOLVER_STEPS_FRICTION = 0.83f;
+static constexpr int MAX_CONSTRAINT_RESULTS = 9;
+
+// Frame lengths are in ticks
+static constexpr float FRAME_LENGTH_SMOOTHING = 0.05f;
+static constexpr float MAX_AVERAGED_FRAME_LENGTH = 1.5f;
+static constexpr float FOLLOW_TOLERANCE = 0.05f;
+static constexpr float STOP_FOLLOWING_TOLERANCE = 0.15f;
+static constexpr float SHOWN_LEAD_CHANGE = 0.1f;
+static constexpr float SHORTEST_FOLLOWED_FRAME = 0.5f;
+static constexpr float LONGEST_TICK = 4.0f / 3.0f; // 1/45 s
 
 // =========================
 // Static State
@@ -92,43 +133,31 @@ struct BodyPose
     HkVector4 transform[4];
 };
 
-struct PhysicsWorld
-{
-    uintptr_t sim = 0;
-    uintptr_t world = 0;
-    double accumulator = 0.0;
-    float alpha = 0.0f;
-    float frameTime = 0.0f;
-    uint32_t tick = 0;
-    uint32_t frame = 0;
-    int ticksThisFrame = 0;
-    int tickIndex = 0;
-    int shownBodies = 0;
-    bool isUpdating = false;
-    bool isStepping = false;
-    bool isSettling = false;
-    bool lastUpdateTicked = false;
-};
+struct PhysicsWorld;
 
-struct SimulatedBody
+struct ShownBody
 {
-    uintptr_t world = 0;
+    uintptr_t entity = 0;
     uintptr_t motion = 0;
-    BodyPose previous{};
-    BodyPose current{};
-    BodyPose shown{};
-    BodyPose restore{};
-    uint32_t previousTick = 0;
-    uint32_t currentTick = 0;
     bool isShown = false;
+    BodyPose restore;
+    BodyPose shown;
 };
 
-struct KeyframeRequest
+struct SimulatedBody : ShownBody
 {
-    uintptr_t world = 0;
+    HkVector4 previousRotation{};
+    HkVector4 previousCenterOfMass{};
+
+    SimulatedBody() {}
+};
+
+struct KeyframeRequest : ShownBody
+{
+    PhysicsWorld* physicsWorld = nullptr;
     uintptr_t rigidBody = 0;
-    uintptr_t motion = 0;
     uint32_t frame = 0;
+    uint32_t newTargetFrame = 0;
     float transform[7] = {};
     HkVector4 position{};
     HkVector4 rotation{};
@@ -136,232 +165,56 @@ struct KeyframeRequest
     float weight = 0.0f;
     float maxLinearVelocity = 0.0f;
     float maxAngularVelocity = 0.0f;
+    bool isKeyframed = false;
     bool isSoft = false;
 };
 
-template <typename T>
-class EntityMap
+struct PhysicsWorld
 {
-public:
-    T* Find(uintptr_t key)
-    {
-        if (m_count == 0 || key == 0) return nullptr;
+    uintptr_t sim = 0;
+    uintptr_t world = 0;
+    double accumulator = 0.0;
+    float alpha = 0.0f;
+    float frameTime = 0.0f;
+    float tickTime = TARGET_FRAME_TIME;
+    float averageFrameLength = 0.0f;
+    float shownLead = 0.0f;
+    uint32_t frame = 0;
+    uint32_t firstFrameSinceTick = 0;
+    int ticksThisFrame = 0;
+    int tickIndex = 0;
+    bool isUpdating = false;
+    bool isStepping = false;
+    bool isSettling = false;
+    std::vector<SimulatedBody> bodies;
+    std::vector<KeyframeRequest> requests;
+};
 
-        for (uint32_t i = Slot(key);; i = (i + 1) & m_mask)
-        {
-            if (m_buckets[i].key == key) return &GetEntry(m_buckets[i].index).value;
-            if (m_buckets[i].key == 0) return nullptr;
-        }
-    }
+struct BreakableImpulses
+{
+    float sums[MAX_CONSTRAINT_RESULTS] = {};
+};
 
-    T& operator[](uintptr_t key)
-    {
-        if (T* value = Find(key)) return *value;
-
-        if ((m_count + 1) * 2 > m_buckets.size())
-        {
-            Rehash(std::max<size_t>(m_buckets.size() * 2, 256));
-        }
-
-        uint32_t index;
-
-        if (!m_freeEntries.empty())
-        {
-            index = m_freeEntries.back();
-            m_freeEntries.pop_back();
-        }
-        else
-        {
-            index = m_usedEntries++;
-            if (index == m_chunks.size() * CHUNK_SIZE) m_chunks.push_back(std::make_unique<Entry[]>(CHUNK_SIZE));
-        }
-
-        Entry& entry = GetEntry(index);
-        entry.key = key;
-        entry.value = T{};
-
-        uint32_t i = Slot(key);
-        while (m_buckets[i].key != 0) i = (i + 1) & m_mask;
-        m_buckets[i] = { key, index };
-        m_count++;
-
-        return entry.value;
-    }
-
-    void Erase(uintptr_t key)
-    {
-        if (m_count == 0 || key == 0) return;
-
-        uint32_t i = Slot(key);
-
-        while (m_buckets[i].key != key)
-        {
-            if (m_buckets[i].key == 0) return;
-            i = (i + 1) & m_mask;
-        }
-
-        GetEntry(m_buckets[i].index).key = 0;
-        m_freeEntries.push_back(m_buckets[i].index);
-        m_count--;
-
-        // Moves the following entries back into the hole, so lookups never stop early
-        for (uint32_t j = (i + 1) & m_mask; m_buckets[j].key != 0; j = (j + 1) & m_mask)
-        {
-            uint32_t home = Slot(m_buckets[j].key);
-
-            if (((j - home) & m_mask) >= ((j - i) & m_mask))
-            {
-                m_buckets[i] = m_buckets[j];
-                i = j;
-            }
-        }
-
-        m_buckets[i].key = 0;
-    }
-
-    template <typename Pred>
-    void EraseIf(Pred pred)
-    {
-        for (uint32_t index = 0; index < m_usedEntries && m_count != 0; index++)
-        {
-            Entry& entry = GetEntry(index);
-            if (entry.key != 0 && pred(entry.value)) Erase(entry.key);
-        }
-    }
-
-    template <typename Func>
-    void ForEach(Func func)
-    {
-        for (uint32_t index = 0; index < m_usedEntries; index++)
-        {
-            Entry& entry = GetEntry(index);
-            if (entry.key != 0) func(entry.value);
-        }
-    }
-
-    size_t Size() const
-    {
-        return m_count;
-    }
-
-    void Clear()
-    {
-        std::fill(m_buckets.begin(), m_buckets.end(), Bucket{});
-
-        for (uint32_t index = 0; index < m_usedEntries; index++)
-        {
-            GetEntry(index).key = 0;
-        }
-
-        m_freeEntries.clear();
-        m_usedEntries = 0;
-        m_count = 0;
-    }
-
-private:
-    static constexpr uint32_t CHUNK_SIZE = 64;
-
-    struct Entry
-    {
-        uintptr_t key = 0;
-        T value{};
-    };
-
-    struct Bucket
-    {
-        uintptr_t key = 0;
-        uint32_t index = 0;
-    };
-
-    Entry& GetEntry(uint32_t index)
-    {
-        return m_chunks[index / CHUNK_SIZE][index % CHUNK_SIZE];
-    }
-
-    uint32_t Slot(uintptr_t key) const
-    {
-        return (static_cast<uint32_t>(key >> 4) * 0x9E3779B1) >> m_shift;
-    }
-
-    void Rehash(size_t size)
-    {
-        m_buckets.assign(size, Bucket{});
-        m_mask = static_cast<uint32_t>(size - 1);
-        m_shift = 32;
-        for (size_t bits = size; bits > 1; bits >>= 1) m_shift--;
-
-        for (uint32_t index = 0; index < m_usedEntries; index++)
-        {
-            Entry& entry = GetEntry(index);
-            if (entry.key == 0) continue;
-
-            uint32_t i = Slot(entry.key);
-            while (m_buckets[i].key != 0) i = (i + 1) & m_mask;
-            m_buckets[i] = { entry.key, index };
-        }
-    }
-
-    std::vector<Bucket> m_buckets;
-    std::vector<std::unique_ptr<Entry[]>> m_chunks;
-    std::vector<uint32_t> m_freeEntries;
-    uint32_t m_usedEntries = 0;
-    uint32_t m_count = 0;
-    uint32_t m_mask = 0;
-    uint32_t m_shift = 32;
+// hkIslandActivationListener
+struct IslandListener
+{
+    virtual void Destroy(int) {}
+    virtual void OnActivated(uintptr_t island);
+    virtual void OnDeactivated(uintptr_t) {}
 };
 
 static PhysicsWorld s_physicsWorlds[4];
-static EntityMap<SimulatedBody> s_simulatedBodies;
-static EntityMap<KeyframeRequest> s_keyframeRequests;
-static std::vector<uintptr_t> s_keyframedEntities;
+static IslandListener s_islandListener;
+static uintptr_t s_islandListeners[] = { reinterpret_cast<uintptr_t>(&s_islandListener) };
+static std::unordered_map<uintptr_t, BreakableImpulses> s_breakableImpulses;
 static std::vector<uintptr_t> s_movedOwners;
 static bool s_isSteppingForward = false;
+static uint32_t s_worldTick = 0;
+static int s_substep = 0;
 
 // =========================
 // Havok Helpers
 // =========================
-
-template <typename Func>
-static void ForEachIslandEntity(uintptr_t world, uintptr_t islandsOffset, Func&& func)
-{
-    const HkArray* islands = reinterpret_cast<const HkArray*>(world + islandsOffset);
-
-    for (int i = 0; i < islands->size; i++)
-    {
-        const HkArray* entities = reinterpret_cast<const HkArray*>(islands->data[i] + OFF_ISLAND_ENTITIES);
-
-        for (int j = 0; j < entities->size; j++)
-        {
-            func(entities->data[j]);
-        }
-    }
-}
-
-// Stops at the first entity func returns false for
-template <typename Func>
-static bool ForEachIslandEntityWhile(uintptr_t world, uintptr_t islandsOffset, Func&& func)
-{
-    const HkArray* islands = reinterpret_cast<const HkArray*>(world + islandsOffset);
-
-    for (int i = 0; i < islands->size; i++)
-    {
-        const HkArray* entities = reinterpret_cast<const HkArray*>(islands->data[i] + OFF_ISLAND_ENTITIES);
-
-        for (int j = 0; j < entities->size; j++)
-        {
-            if (!func(entities->data[j])) return false;
-        }
-    }
-
-    return true;
-}
-
-template <typename Func>
-static void ForEachWorldEntity(uintptr_t world, Func&& func)
-{
-    ForEachIslandEntity(world, OFF_WORLD_ACTIVE_ISLANDS, func);
-    ForEachIslandEntity(world, OFF_WORLD_INACTIVE_ISLANDS, func);
-}
 
 static uintptr_t GetEntityWorld(uintptr_t entity)
 {
@@ -378,6 +231,11 @@ static uintptr_t GetEntity(uintptr_t rigidBody)
     return *reinterpret_cast<uintptr_t*>(rigidBody + OFF_RIGID_BODY_ENTITY);
 }
 
+static uintptr_t GetIsland(uintptr_t entity)
+{
+    return *reinterpret_cast<uintptr_t*>(entity + OFF_ENTITY_ISLAND);
+}
+
 static int GetMotionType(uintptr_t motion)
 {
     using GetType = int(__thiscall*)(uintptr_t);
@@ -387,6 +245,11 @@ static int GetMotionType(uintptr_t motion)
 static bool IsDynamicMotion(int type)
 {
     return type >= MOTION_DYNAMIC && type <= MOTION_STABILIZED_BOX_INERTIA;
+}
+
+static bool IsSolid(uintptr_t entity)
+{
+    return (*reinterpret_cast<uint32_t*>(entity + OFF_ENTITY_COLLISION_FILTER) & COLLISION_GROUP_MASK) != COLLISION_GROUP_NON_SOLID;
 }
 
 static uintptr_t GetRigidBody(uintptr_t entity)
@@ -432,14 +295,12 @@ static __m128 MaskXYZ()
     return _mm_castsi128_ps(_mm_set_epi32(0, -1, -1, -1));
 }
 
-// x, y and z of a, w of b
 static __m128 SelectXYZ(const __m128& a, const __m128& b)
 {
     const __m128 mask = MaskXYZ();
     return _mm_or_ps(_mm_and_ps(mask, a), _mm_andnot_ps(mask, b));
 }
 
-// ((x + y) + z) + w
 static float SumInOrder(const __m128& v)
 {
     __m128 sum = _mm_add_ss(v, Splat<1>(v));
@@ -491,13 +352,10 @@ static bool HasPose(uintptr_t motion, const BodyPose& pose)
     return _mm_movemask_epi8(equal) == 0xFFFF;
 }
 
-static bool IsResting(const BodyPose& a, const BodyPose& b)
+static bool IsResting(const SimulatedBody& body)
 {
-    const __m128i* pa = reinterpret_cast<const __m128i*>(&a);
-    const __m128i* pb = reinterpret_cast<const __m128i*>(&b);
-
-    __m128i rotation = _mm_cmpeq_epi32(_mm_loadu_si128(pa), _mm_loadu_si128(pb));
-    __m128i centerOfMass = _mm_cmpeq_epi32(_mm_loadu_si128(pa + 1), _mm_loadu_si128(pb + 1));
+    __m128i rotation = _mm_cmpeq_epi32(_mm_castps_si128(LoadVector(body.previousRotation)), _mm_castps_si128(LoadVector(body.motion + OFF_MOTION_ROTATION)));
+    __m128i centerOfMass = _mm_cmpeq_epi32(_mm_castps_si128(LoadVector(body.previousCenterOfMass)), _mm_castps_si128(LoadVector(body.motion + OFF_MOTION_CENTER_OF_MASS)));
     return _mm_movemask_epi8(_mm_and_si128(rotation, centerOfMass)) == 0xFFFF;
 }
 
@@ -561,16 +419,14 @@ static __m128 Rotate(const __m128& column0, const __m128& column1, const __m128&
     return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// (x + y) + z of the squared differences
-static float GetSquaredDistance(const HkVector4& from, const HkVector4& to)
+static float GetSquaredDistanceMoved(const SimulatedBody& body)
 {
-    __m128 moved = _mm_sub_ps(LoadVector(to), LoadVector(from));
+    __m128 moved = _mm_sub_ps(LoadVector(body.motion + OFF_MOTION_CENTER_OF_MASS), LoadVector(body.previousCenterOfMass));
     moved = _mm_mul_ps(moved, moved);
     return _mm_cvtss_f32(_mm_add_ss(_mm_add_ss(moved, Splat<1>(moved)), _mm_movehl_ps(moved, moved)));
 }
 
-// How fast its farthest point moves, both lengths in one square root
-static float GetSpeed(uintptr_t motion)
+static float GetSpeed(uintptr_t motion, float radius)
 {
     __m128 v = LoadVector(motion + OFF_MOTION_LINEAR_VELOCITY);
     __m128 w = LoadVector(motion + OFF_MOTION_ANGULAR_VELOCITY);
@@ -579,26 +435,36 @@ static float GetSpeed(uintptr_t motion)
 
     __m128 low = _mm_unpacklo_ps(v, w);
     __m128 lengths = _mm_sqrt_ps(_mm_add_ps(_mm_add_ps(low, _mm_movehl_ps(low, low)), _mm_unpackhi_ps(v, w)));
-    return _mm_cvtss_f32(lengths) + _mm_cvtss_f32(Splat<1>(lengths)) * LIMB_RADIUS;
+    return _mm_cvtss_f32(lengths) + _mm_cvtss_f32(Splat<1>(lengths)) * radius;
 }
 
-static void BuildInterpolatedPose(uintptr_t motion, const SimulatedBody& body, float alpha, BodyPose& pose)
+static HkVector4 GetSize(uintptr_t entity)
 {
-    const BodyPose& a = body.previous;
-    const BodyPose& b = body.current;
+    alignas(16) static constexpr HkVector4 IDENTITY[4] = { { 1.0f, 0.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f, 0.0f }, { 0.0f, 0.0f, 1.0f, 0.0f }, { 0.0f, 0.0f, 0.0f, 1.0f } };
+    alignas(16) HkVector4 aabb[2];
 
-    __m128 previousCenter = LoadVector(a.centerOfMass);
-    __m128 currentCenter = LoadVector(b.centerOfMass);
+    using GetAabb = void(__thiscall*)(uintptr_t, const HkVector4*, float, HkVector4*);
+    uintptr_t shape = *reinterpret_cast<uintptr_t*>(entity + OFF_ENTITY_SHAPE);
+    (*reinterpret_cast<GetAabb**>(shape))[VT_SHAPE_GET_AABB](shape, IDENTITY, 0.0f, aabb);
+
+    return { aabb[1].x - aabb[0].x, aabb[1].y - aabb[0].y, aabb[1].z - aabb[0].z, 0.0f };
+}
+
+static void BuildInterpolatedPose(SimulatedBody& body, float alpha)
+{
+    __m128 previousCenter = LoadVector(body.previousCenterOfMass);
+    __m128 currentCenter = LoadVector(body.restore.centerOfMass);
     __m128 centerOfMass = _mm_add_ps(previousCenter, _mm_mul_ps(_mm_sub_ps(currentCenter, previousCenter), _mm_set1_ps(alpha)));
     centerOfMass = SelectXYZ(centerOfMass, currentCenter);
-    __m128 rotation = Nlerp(LoadVector(a.rotation), LoadVector(b.rotation), alpha);
+    __m128 rotation = Nlerp(LoadVector(body.previousRotation), LoadVector(body.restore.rotation), alpha);
 
     // Placed by its center of mass, like the integration does
     __m128 column0, column1, column2;
     SetRotation(rotation, column0, column1, column2);
-    __m128 offset = Rotate(column0, column1, column2, LoadVector(motion + OFF_MOTION_CENTER_OF_MASS_LOCAL));
-    __m128 translation = SelectXYZ(_mm_sub_ps(centerOfMass, offset), LoadVector(b.transform[3]));
+    __m128 offset = Rotate(column0, column1, column2, LoadVector(body.motion + OFF_MOTION_CENTER_OF_MASS_LOCAL));
+    __m128 translation = SelectXYZ(_mm_sub_ps(centerOfMass, offset), LoadVector(body.restore.transform[3]));
 
+    BodyPose& pose = body.shown;
     StoreVector(pose.rotation, rotation);
     StoreVector(pose.centerOfMass, centerOfMass);
     StoreVector(pose.transform[0], column0);
@@ -649,12 +515,18 @@ static PhysicsWorld* FindEntityPhysicsWorld(uintptr_t entity)
 
 static void ForgetPhysicsWorld(PhysicsWorld& physicsWorld)
 {
-    uintptr_t world = physicsWorld.world;
-
-    s_simulatedBodies.EraseIf([world](const SimulatedBody& body) { return body.world == world; });
-    s_keyframeRequests.EraseIf([world](const KeyframeRequest& request) { return request.world == world; });
-
+    s_breakableImpulses.clear();
     physicsWorld = {};
+}
+
+static void RegisterPhysicsWorld(PhysicsWorld& physicsWorld, uintptr_t sim, uintptr_t world)
+{
+    physicsWorld.sim = sim;
+    physicsWorld.world = world;
+
+    // The engine never adds one, the top bit keeps the world from freeing the array
+    HkArray* listeners = reinterpret_cast<HkArray*>(world + OFF_WORLD_ISLAND_LISTENERS);
+    *listeners = { s_islandListeners, 1, static_cast<int>(0x80000001) };
 }
 
 static PhysicsWorld* GetPhysicsWorld(uintptr_t sim, uintptr_t world)
@@ -669,8 +541,7 @@ static PhysicsWorld* GetPhysicsWorld(uintptr_t sim, uintptr_t world)
             if (physicsWorld.world != world)
             {
                 ForgetPhysicsWorld(physicsWorld);
-                physicsWorld.sim = sim;
-                physicsWorld.world = world;
+                RegisterPhysicsWorld(physicsWorld, sim, world);
             }
 
             return &physicsWorld;
@@ -679,24 +550,147 @@ static PhysicsWorld* GetPhysicsWorld(uintptr_t sim, uintptr_t world)
         if (!freeWorld && !physicsWorld.sim) freeWorld = &physicsWorld;
     }
 
-    if (freeWorld)
-    {
-        freeWorld->sim = sim;
-        freeWorld->world = world;
-    }
+    if (freeWorld) RegisterPhysicsWorld(*freeWorld, sim, world);
 
     return freeWorld;
 }
 
 // =========================
-// Keyframes
+// Bodies
 // =========================
 
-static void ClearKeyframeRequests(const PhysicsWorld& physicsWorld)
+static void CapturePreviousPose(PhysicsWorld& physicsWorld, uintptr_t entity, uintptr_t motion)
 {
-    uintptr_t world = physicsWorld.world;
-    s_keyframeRequests.EraseIf([world](const KeyframeRequest& request) { return request.world == world; });
+    SimulatedBody& body = physicsWorld.bodies.emplace_back();
+    body.entity = entity;
+    body.motion = motion;
+    StoreVector(body.previousRotation, LoadVector(motion + OFF_MOTION_ROTATION));
+    StoreVector(body.previousCenterOfMass, LoadVector(motion + OFF_MOTION_CENTER_OF_MASS));
 }
+
+void IslandListener::OnActivated(uintptr_t island)
+{
+    const HkArray* entities = reinterpret_cast<const HkArray*>(island + OFF_ISLAND_ENTITIES);
+
+    for (int i = 0; i < entities->size; i++)
+    {
+        uintptr_t entity = entities->data[i];
+        uintptr_t motion = GetMotion(entity);
+        PhysicsWorld* physicsWorld = FindEntityPhysicsWorld(entity);
+
+        // Another body woke it up during the tick, it hasn't moved yet
+        if (physicsWorld && physicsWorld->isStepping && IsDynamicMotion(GetMotionType(motion))) CapturePreviousPose(*physicsWorld, entity, motion);
+    }
+}
+
+static bool IsCurrent(const ShownBody& body)
+{
+    return GetMotion(body.entity) == body.motion && GetIsland(body.entity);
+}
+
+static bool IsAwake(const ShownBody& body)
+{
+    return *reinterpret_cast<bool*>(GetIsland(body.entity) + OFF_ISLAND_IS_ACTIVE);
+}
+
+static void RestoreBody(ShownBody& body)
+{
+    // Keep the pose the game gave the body since
+    if (body.isShown && IsCurrent(body) && HasPose(body.motion, body.shown))
+    {
+        WritePose(body.motion, body.restore);
+    }
+
+    body.isShown = false;
+}
+
+static void RestoreBodies(PhysicsWorld& physicsWorld)
+{
+    for (SimulatedBody& body : physicsWorld.bodies) RestoreBody(body);
+    for (KeyframeRequest& request : physicsWorld.requests) RestoreBody(request);
+}
+
+static uint16_t& GetRequestIndex(uintptr_t entity)
+{
+    return *reinterpret_cast<uint16_t*>(entity + OFF_ENTITY_REQUEST_INDEX);
+}
+
+static KeyframeRequest* FindKeyframeRequest(uintptr_t entity)
+{
+    if (!entity) return nullptr;
+
+    uint16_t index = GetRequestIndex(entity);
+
+    for (PhysicsWorld& physicsWorld : s_physicsWorlds)
+    {
+        if (index < physicsWorld.requests.size() && physicsWorld.requests[index].entity == entity) return &physicsWorld.requests[index];
+    }
+
+    return nullptr;
+}
+
+static KeyframeRequest& GetKeyframeRequest(PhysicsWorld& physicsWorld, uintptr_t entity, uintptr_t rigidBody)
+{
+    uintptr_t motion = GetMotion(entity);
+    KeyframeRequest* request = FindKeyframeRequest(entity);
+
+    if (!request)
+    {
+        GetRequestIndex(entity) = static_cast<uint16_t>(physicsWorld.requests.size());
+        request = &physicsWorld.requests.emplace_back();
+        request->entity = entity;
+        request->rigidBody = rigidBody;
+        request->physicsWorld = &physicsWorld;
+    }
+
+    if (request->motion != motion)
+    {
+        request->motion = motion;
+        request->isKeyframed = GetMotionType(motion) == MOTION_KEYFRAMED;
+    }
+
+    request->frame = physicsWorld.frame;
+    return *request;
+}
+
+static void EraseKeyframeRequest(uintptr_t entity)
+{
+    KeyframeRequest* request = FindKeyframeRequest(entity);
+    if (!request) return;
+
+    std::vector<KeyframeRequest>& requests = request->physicsWorld->requests;
+    GetRequestIndex(requests.back().entity) = GetRequestIndex(entity);
+    *request = requests.back();
+    requests.pop_back();
+}
+
+static void EraseSimulatedBody(uintptr_t entity)
+{
+    for (PhysicsWorld& physicsWorld : s_physicsWorlds)
+    {
+        std::erase_if(physicsWorld.bodies, [entity](const SimulatedBody& body) { return body.entity == entity; });
+    }
+}
+
+static void ForgetBody(uintptr_t entity)
+{
+    if (KeyframeRequest* request = FindKeyframeRequest(entity)) RestoreBody(*request);
+
+    for (PhysicsWorld& physicsWorld : s_physicsWorlds)
+    {
+        for (SimulatedBody& body : physicsWorld.bodies)
+        {
+            if (body.entity == entity) RestoreBody(body);
+        }
+    }
+
+    EraseKeyframeRequest(entity);
+    EraseSimulatedBody(entity);
+}
+
+// =========================
+// Keyframes
+// =========================
 
 static __declspec(noinline) void CallSoftKeyframe(uintptr_t entity, const HkVector4* position, const HkVector4* rotation, float invDeltaTime, float weight, float maxLinearVelocity, float maxAngularVelocity)
 {
@@ -718,234 +712,125 @@ static __declspec(noinline) void CallSoftKeyframe(uintptr_t entity, const HkVect
     }
 }
 
-static void ApplyKeyframeRequests(const PhysicsWorld& physicsWorld, float invDeltaTime)
+static void ApplyKeyframeRequests(const PhysicsWorld& physicsWorld, int remainingTicks)
 {
-    if (s_keyframeRequests.Size() == 0) return;
-
-    // Applying one can wake its island up, so not while going through the islands
-    s_keyframedEntities.clear();
-
-    ForEachWorldEntity(physicsWorld.world, [](uintptr_t entity)
+    for (const KeyframeRequest& request : physicsWorld.requests)
     {
-        if (s_keyframeRequests.Find(entity)) s_keyframedEntities.push_back(entity);
-    });
+        if (!IsCurrent(request)) continue;
 
-    for (uintptr_t entity : s_keyframedEntities)
-    {
-        const KeyframeRequest* found = s_keyframeRequests.Find(entity);
-        if (!found || found->world != physicsWorld.world) continue;
+        float requestInvDeltaTime = request.invDeltaTime;
 
-        const KeyframeRequest& request = *found;
+        if (remainingTicks > 0)
+        {
+            float ticksLeft = static_cast<float>(remainingTicks);
 
-        // Made dynamic or keyframed since, by a ragdoll for one
-        if (GetMotion(entity) != request.motion) continue;
+            // A new target is for the end of the frame, 'alpha' past its last tick
+            if (request.isKeyframed || request.isSoft)
+            {
+                ticksLeft = request.newTargetFrame == physicsWorld.frame ? remainingTicks + physicsWorld.alpha : 1.0f;
+            }
 
-        float requestInvDeltaTime = invDeltaTime > 0.0f ? invDeltaTime : request.invDeltaTime;
+            // Only this tick can have another length than the ones after it
+            requestInvDeltaTime = 1.0f / (TARGET_FRAME_TIME * ticksLeft + (physicsWorld.tickTime - TARGET_FRAME_TIME));
+        }
 
         if (request.isSoft)
         {
-            CallSoftKeyframe(entity, &request.position, &request.rotation, requestInvDeltaTime, request.weight, request.maxLinearVelocity, request.maxAngularVelocity);
+            CallSoftKeyframe(request.entity, &request.position, &request.rotation, requestInvDeltaTime, request.weight, request.maxLinearVelocity, request.maxAngularVelocity);
         }
-        else if (GetEntity(request.rigidBody) == entity)
+        else
         {
             RigidBodyKeyframe(request.rigidBody, request.transform, requestInvDeltaTime);
         }
     }
 }
 
-// Gives the ragdoll the velocity the game's keyframe of this frame would have given it before
+static void ClearReachedKeyframeRequests(PhysicsWorld& physicsWorld)
+{
+    for (size_t i = physicsWorld.requests.size(); i-- > 0;)
+    {
+        // A keyframed body still has the time past the last tick to go
+        const KeyframeRequest& request = physicsWorld.requests[i];
+        if (request.frame != physicsWorld.frame || !request.isKeyframed) EraseKeyframeRequest(request.entity);
+    }
+}
+
 static void HandOverKeyframe(const PhysicsWorld& physicsWorld, uintptr_t rigidBody, uintptr_t entity)
 {
-    uintptr_t motion = GetMotion(entity);
-    if (GetMotionType(motion) != MOTION_KEYFRAMED) return;
-
-    const KeyframeRequest* request = s_keyframeRequests.Find(entity);
-    if (!request || request->isSoft || request->motion != motion || request->frame != physicsWorld.frame) return;
+    const KeyframeRequest* request = FindKeyframeRequest(entity);
+    if (!request || !request->isKeyframed || request->motion != GetMotion(entity) || request->frame != physicsWorld.frame) return;
 
     // It has to be where the previous frame's keyframe took it
-    const SimulatedBody* body = s_simulatedBodies.Find(entity);
-    bool isShown = body && body->isShown && HasPose(motion, body->shown);
-    if (!isShown && !physicsWorld.lastUpdateTicked) return;
+    bool isShown = request->isShown && HasPose(request->motion, request->shown);
+    if (!isShown && physicsWorld.firstFrameSinceTick != physicsWorld.frame) return;
 
-    // The game's own time is in whole milliseconds, too coarse at high framerates
-    float invDeltaTime = physicsWorld.frameTime > 0.0f ? 1.0f / physicsWorld.frameTime : request->invDeltaTime;
-
-    RigidBodyKeyframe(rigidBody, request->transform, invDeltaTime);
+    RigidBodyKeyframe(rigidBody, request->transform, request->invDeltaTime);
 }
 
 // =========================
 // Interpolation
 // =========================
 
-static void RestoreBodies(PhysicsWorld& physicsWorld)
+static void CaptureCurrentPoses(PhysicsWorld& physicsWorld)
 {
-    if (physicsWorld.shownBodies == 0) return;
-
-    auto restore = [&physicsWorld](uintptr_t entity)
+    std::erase_if(physicsWorld.bodies, [](const SimulatedBody& body)
     {
-        SimulatedBody* found = s_simulatedBodies.Find(entity);
-        if (!found || !found->isShown) return true;
-
-        SimulatedBody& body = *found;
-        uintptr_t motion = GetMotion(entity);
-
-        // Keep the pose the game gave the body since
-        if (motion == body.motion && HasPose(motion, body.shown))
-        {
-            WritePose(motion, body.restore);
-        }
-        else
-        {
-            body.previousTick = 0;
-        }
-
-        body.isShown = false;
-        physicsWorld.shownBodies--;
-        return physicsWorld.shownBodies != 0;
-    };
-
-    if (ForEachIslandEntityWhile(physicsWorld.world, OFF_WORLD_ACTIVE_ISLANDS, restore))
-    {
-        ForEachIslandEntityWhile(physicsWorld.world, OFF_WORLD_INACTIVE_ISLANDS, restore);
-    }
-
-    // Removed from the world while shown
-    if (physicsWorld.shownBodies != 0)
-    {
-        uintptr_t world = physicsWorld.world;
-        s_simulatedBodies.ForEach([world](SimulatedBody& body) { if (body.world == world) body.isShown = false; });
-
-        physicsWorld.shownBodies = 0;
-    }
-}
-
-static void CapturePreviousPoses(const PhysicsWorld& physicsWorld)
-{
-    ForEachIslandEntity(physicsWorld.world, OFF_WORLD_ACTIVE_ISLANDS, [&physicsWorld](uintptr_t entity)
-    {
-        uintptr_t motion = GetMotion(entity);
-        if (!IsDynamicMotion(GetMotionType(motion))) return;
-
-        SimulatedBody& body = s_simulatedBodies[entity];
-        body.world = physicsWorld.world;
-        body.motion = motion;
-        body.previousTick = physicsWorld.tick;
-        ReadPose(motion, body.previous);
-    });
-}
-
-static void CaptureCurrentPoses(const PhysicsWorld& physicsWorld)
-{
-    ForEachIslandEntity(physicsWorld.world, OFF_WORLD_ACTIVE_ISLANDS, [&physicsWorld](uintptr_t entity)
-    {
-        uintptr_t motion = GetMotion(entity);
-        if (!IsDynamicMotion(GetMotionType(motion))) return;
-
-        SimulatedBody& body = s_simulatedBodies[entity];
-        ReadPose(motion, body.current);
-
-        // Woken up during the tick or given a new motion, nothing to interpolate from
-        if (body.world != physicsWorld.world || body.motion != motion || body.previousTick != physicsWorld.tick)
-        {
-            body.world = physicsWorld.world;
-            body.motion = motion;
-            body.previous = body.current;
-            body.previousTick = physicsWorld.tick;
-        }
-
-        body.currentTick = physicsWorld.tick;
+        return !IsCurrent(body) || !IsAwake(body) || IsResting(body) || GetSquaredDistanceMoved(body) > SNAP_DISTANCE * SNAP_DISTANCE;
     });
 
-    uintptr_t world = physicsWorld.world;
-    uint32_t tick = physicsWorld.tick;
-    s_simulatedBodies.EraseIf([world, tick](const SimulatedBody& body) { return body.world == world && body.currentTick != tick && !body.isShown; });
+    for (SimulatedBody& body : physicsWorld.bodies) ReadPose(body.motion, body.restore);
 }
 
-static SimulatedBody* ShowKeyframedBody(const PhysicsWorld& physicsWorld, uintptr_t entity, uintptr_t motion)
+static void ShowBody(ShownBody& body, bool updateOwner)
 {
-    const KeyframeRequest* request = s_keyframeRequests.Find(entity);
-    if (!request || request->isSoft || request->world != physicsWorld.world || request->motion != motion) return nullptr;
+    if (!IsFinitePose(body.shown)) return;
 
-    // Where the game wants it now, the next tick moves it there
-    SimulatedBody& body = s_simulatedBodies[entity];
-    body.world = physicsWorld.world;
-    body.motion = motion;
-    body.previousTick = 0;
-    ReadPose(motion, body.restore);
-    BuildKeyframedPose(motion, request->transform, body.shown);
+    WritePose(body.motion, body.shown);
+    body.isShown = true;
 
-    return &body;
-}
+    uintptr_t rigidBody = updateOwner ? GetRigidBody(body.entity) : 0;
+    if (!rigidBody) return;
 
-static SimulatedBody* ShowSimulatedBody(const PhysicsWorld& physicsWorld, uintptr_t entity, uintptr_t motion)
-{
-    SimulatedBody* found = s_simulatedBodies.Find(entity);
-    if (!found) return nullptr;
+    RigidBodyMarkTransformDirty(rigidBody);
 
-    SimulatedBody& body = *found;
-    if (body.world != physicsWorld.world || body.motion != motion || body.previousTick != physicsWorld.tick || body.currentTick != physicsWorld.tick) return nullptr;
+    uintptr_t owner = *reinterpret_cast<uintptr_t*>(rigidBody + OFF_RIGID_BODY_OWNER);
+    if (!owner) return;
 
-    if (IsResting(body.previous, body.current)) return nullptr;
+    uintptr_t& next = *reinterpret_cast<uintptr_t*>(owner + OFF_OWNER_NEXT_UPDATED);
+    if (next) return;
 
-    // Teleported rather than simulated
-    if (GetSquaredDistance(body.previous.centerOfMass, body.current.centerOfMass) > SNAP_DISTANCE * SNAP_DISTANCE) return nullptr;
-
-    // Moved by the game since the tick
-    if (!HasPose(motion, body.current))
-    {
-        body.previousTick = 0;
-        return nullptr;
-    }
-
-    body.restore = body.current;
-    BuildInterpolatedPose(motion, body, physicsWorld.alpha, body.shown);
-
-    return &body;
+    next = owner;
+    s_movedOwners.push_back(owner);
 }
 
 static void ShowBodies(PhysicsWorld& physicsWorld, bool updateOwners)
 {
     s_movedOwners.clear();
 
-    // Asleep, a body has nothing to show until its keyframe wakes it up at the next tick
-    ForEachIslandEntity(physicsWorld.world, OFF_WORLD_ACTIVE_ISLANDS, [&physicsWorld, updateOwners](uintptr_t entity)
+    for (SimulatedBody& body : physicsWorld.bodies)
     {
-        uintptr_t motion = GetMotion(entity);
-        int type = GetMotionType(motion);
-        SimulatedBody* body = nullptr;
+        // Moved by the game since the tick
+        if (!IsCurrent(body) || !HasPose(body.motion, body.restore)) continue;
 
-        if (type == MOTION_KEYFRAMED)
-        {
-            body = ShowKeyframedBody(physicsWorld, entity, motion);
-        }
-        else if (IsDynamicMotion(type))
-        {
-            body = ShowSimulatedBody(physicsWorld, entity, motion);
-        }
+        BuildInterpolatedPose(body, physicsWorld.alpha + physicsWorld.shownLead);
+        ShowBody(body, updateOwners);
+    }
 
-        if (!body || !IsFinitePose(body->shown)) return;
+    for (KeyframeRequest& request : physicsWorld.requests)
+    {
+        if (!request.isKeyframed || !IsCurrent(request)) continue;
 
-        WritePose(motion, body->shown);
-        body->isShown = true;
-        physicsWorld.shownBodies++;
+        if (!IsAwake(request) && request.newTargetFrame < physicsWorld.firstFrameSinceTick) continue;
 
-        if (!updateOwners) return;
+        ReadPose(request.motion, request.restore);
+        BuildKeyframedPose(request.motion, request.transform, request.shown);
+        ShowBody(request, updateOwners);
+    }
 
-        if (uintptr_t rigidBody = GetRigidBody(entity))
-        {
-            RigidBodyMarkTransformDirty(rigidBody);
-
-            if (uintptr_t owner = *reinterpret_cast<uintptr_t*>(rigidBody + OFF_RIGID_BODY_OWNER))
-            {
-                s_movedOwners.push_back(owner);
-            }
-        }
-    });
-
-    if (s_movedOwners.empty()) return;
-
-    std::sort(s_movedOwners.begin(), s_movedOwners.end());
-    s_movedOwners.erase(std::unique(s_movedOwners.begin(), s_movedOwners.end()), s_movedOwners.end());
+    for (uintptr_t owner : s_movedOwners)
+    {
+        *reinterpret_cast<uintptr_t*>(owner + OFF_OWNER_NEXT_UPDATED) = 0;
+    }
 
     // Same as after the game's own physics steps
     using OnPhysicsUpdate = void(__thiscall*)(uintptr_t);
@@ -957,73 +842,91 @@ static void ShowBodies(PhysicsWorld& physicsWorld, bool updateOwners)
     }
 }
 
-static void ForgetBody(uintptr_t entity)
-{
-    if (SimulatedBody* found = s_simulatedBodies.Find(entity))
-    {
-        SimulatedBody& body = *found;
-
-        if (body.isShown)
-        {
-            uintptr_t motion = GetMotion(entity);
-
-            if (motion == body.motion && HasPose(motion, body.shown))
-            {
-                WritePose(motion, body.restore);
-            }
-
-            if (PhysicsWorld* physicsWorld = FindPhysicsWorld(body.world))
-            {
-                physicsWorld->shownBodies = std::max(physicsWorld->shownBodies - 1, 0);
-            }
-        }
-
-        s_simulatedBodies.Erase(entity);
-    }
-
-    s_keyframeRequests.Erase(entity);
-}
-
 // =========================
 // Substeps
 // =========================
 
-static int ChooseSubsteps(const PhysicsWorld& physicsWorld)
+static float GetNeededSubsteps(uintptr_t entity, uintptr_t motion, float tickTime)
 {
-    float fastest = 0.0f;
-    int bodies = 0;
+    HkVector4 size = GetSize(entity);
+    float radius = std::sqrt(size.x * size.x + size.y * size.y + size.z * size.z) * 0.5f;
 
-    ForEachIslandEntity(physicsWorld.world, OFF_WORLD_ACTIVE_ISLANDS, [&fastest, &bodies](uintptr_t entity)
-    {
-        uintptr_t motion = GetMotion(entity);
-        if (!IsDynamicMotion(GetMotionType(motion))) return;
+    return GetSpeed(motion, radius) * tickTime / std::max(SUBSTEP_TRAVEL, std::min({ size.x, size.y, size.z }));
+}
 
-        fastest = std::max(fastest, GetSpeed(motion));
-
-        bodies++;
-    });
-
+static int ChooseSubsteps(const PhysicsWorld& physicsWorld, float neededSubsteps, int bodies)
+{
     int substeps = 1;
-    while (substeps < MAX_SUBSTEPS && fastest * TARGET_FRAME_TIME > SUBSTEP_TRAVEL * substeps) substeps *= 2;
+    while (substeps < MAX_SUBSTEPS && neededSubsteps > substeps) substeps *= 2;
 
-    // Too costly with many bodies awake, as after loading a level, and a frame catching up on ticks would only get slower
-    while (substeps > 1 && (bodies * substeps > SUBSTEP_BODY_BUDGET || physicsWorld.ticksThisFrame > MAX_SUBSTEPPED_TICKS_PER_FRAME)) substeps /= 2;
+    while (substeps > 1 && (bodies * (substeps - 1) > SUBSTEP_BODY_BUDGET || physicsWorld.ticksThisFrame > MAX_SUBSTEPPED_TICKS_PER_FRAME)) substeps /= 2;
 
-    // Each substep gets its share of the solver steps, so they keep the length they have at 60Hz
     int solverSteps = *reinterpret_cast<int*>(physicsWorld.world + OFF_WORLD_SOLVER_STEPS);
     while (substeps > 1 && (solverSteps < substeps || solverSteps % substeps != 0)) substeps /= 2;
 
     return substeps;
 }
 
-static int StepWorld(const PhysicsWorld& physicsWorld)
+static int PrepareTick(PhysicsWorld& physicsWorld, bool isLastTick)
+{
+    const HkArray* islands = reinterpret_cast<const HkArray*>(physicsWorld.world + OFF_WORLD_ACTIVE_ISLANDS);
+
+    float sleepCheckInterval = *reinterpret_cast<float*>(physicsWorld.world + OFF_WORLD_SLEEP_CHECK_INTERVAL);
+
+    float dueTime = sleepCheckInterval * 0.99f - physicsWorld.tickTime;
+    float neededSubsteps = 0.0f;
+    int bodies = 0;
+
+    physicsWorld.bodies.clear();
+
+    for (int i = 0; i < islands->size; i++)
+    {
+        uintptr_t island = islands->data[i];
+        const HkArray* entities = reinterpret_cast<const HkArray*>(island + OFF_ISLAND_ENTITIES);
+        float& sleepCheckTime = *reinterpret_cast<float*>(island + OFF_ISLAND_SLEEP_CHECK_TIME);
+        bool isAboutToSleep = *reinterpret_cast<uint8_t*>(island + OFF_ISLAND_STILL_CHECKS) == STILL_CHECKS_BEFORE_SLEEP && sleepCheckTime >= dueTime;
+
+        for (int j = 0; j < entities->size; j++)
+        {
+            uintptr_t entity = entities->data[j];
+            uintptr_t motion = GetMotion(entity);
+            int motionType = GetMotionType(motion);
+            float speed = GetSpeed(motion, LIMB_RADIUS);
+
+            bool isMoving = motionType == MOTION_KEYFRAMED ? speed > 0.0f : speed >= AWAKE_SPEED;
+
+            if (isAboutToSleep && isMoving)
+            {
+                sleepCheckTime = std::min(sleepCheckTime - physicsWorld.tickTime, dueTime);
+                isAboutToSleep = false;
+            }
+
+            if (!IsDynamicMotion(motionType)) continue;
+
+            // Hidden parts of breakable objects fall out of the level
+            if (speed * physicsWorld.tickTime > SUBSTEP_TRAVEL && bodies < SUBSTEP_BODY_BUDGET && IsSolid(entity))
+            {
+                neededSubsteps = std::max(neededSubsteps, GetNeededSubsteps(entity, motion, physicsWorld.tickTime));
+            }
+
+            bodies++;
+
+            if (isLastTick && physicsWorld.shownLead < 1.0f) CapturePreviousPose(physicsWorld, entity, motion);
+        }
+
+        if (isAboutToSleep) sleepCheckTime = sleepCheckInterval;
+    }
+
+    return ChooseSubsteps(physicsWorld, neededSubsteps, bodies);
+}
+
+static int StepWorld(const PhysicsWorld& physicsWorld, int substeps)
 {
     uintptr_t world = physicsWorld.world;
-    int substeps = ChooseSubsteps(physicsWorld);
 
     if (substeps == 1)
     {
-        return hkWorldStepDeltaTime(world, TARGET_FRAME_TIME);
+        return hkWorldStepDeltaTime(world, physicsWorld.tickTime);
     }
 
     int& solverSteps = *reinterpret_cast<int*>(world + OFF_WORLD_SOLVER_STEPS);
@@ -1036,20 +939,101 @@ static int StepWorld(const PhysicsWorld& physicsWorld)
 
     solverSteps = savedSolverSteps / substeps;
     invSolverSteps = 1.0f / solverSteps;
-    queryInvSolverSteps = invSolverSteps;
+
+    queryInvSolverSteps = invSolverSteps * (solverSteps == 1 ? ONE_SOLVER_STEP_FRICTION : TWO_SOLVER_STEPS_FRICTION);
 
     int result = 0;
 
-    for (int i = 0; i < substeps; i++)
+    for (s_substep = 0; s_substep < substeps; s_substep++)
     {
-        result = hkWorldStepDeltaTime(world, TARGET_FRAME_TIME / substeps);
+        result = hkWorldStepDeltaTime(world, physicsWorld.tickTime / substeps);
     }
 
+    s_substep = 0;
     solverSteps = savedSolverSteps;
     invSolverSteps = savedInvSolverSteps;
     queryInvSolverSteps = savedQueryInvSolverSteps;
 
     return result;
+}
+
+// =========================
+// 60 FPS
+// =========================
+
+// At about 60 FPS the ticks end with the frames, like the steps of the original, and need no interpolation
+static void FollowFrames(PhysicsWorld& physicsWorld, float frameTime)
+{
+    float frameLength = std::min(frameTime / TARGET_FRAME_TIME, MAX_AVERAGED_FRAME_LENGTH);
+    physicsWorld.averageFrameLength += (frameLength - physicsWorld.averageFrameLength) * FRAME_LENGTH_SMOOTHING;
+
+    float tolerance = physicsWorld.shownLead > 0.0f ? STOP_FOLLOWING_TOLERANCE : FOLLOW_TOLERANCE;
+    bool isNearTickLength = std::abs(physicsWorld.averageFrameLength - 1.0f) <= tolerance;
+
+    // A short frame right after a late one only catches up
+    bool isSlowMotion = frameLength < SHORTEST_FOLLOWED_FRAME && physicsWorld.frameTime < TARGET_FRAME_TIME * LONGEST_TICK;
+
+    // In slow motion ticks as short as the frames would throw resting bodies up
+    if (!isNearTickLength || isSlowMotion)
+    {
+        // The lead becomes time to simulate, the shown poses stay the same
+        physicsWorld.accumulator += TARGET_FRAME_TIME * physicsWorld.shownLead;
+        physicsWorld.shownLead = 0.0f;
+        return;
+    }
+
+    // Without the lead bodies are shown a tick earlier, the change has to be shorter than the frame
+    physicsWorld.shownLead = std::min(physicsWorld.shownLead + SHOWN_LEAD_CHANGE * frameLength, 1.0f);
+
+    float timeSinceTick = static_cast<float>(physicsWorld.accumulator);
+    double ticks = std::max(std::ceil(timeSinceTick / TARGET_FRAME_TIME + 1.0f - LONGEST_TICK), 1.0f);
+
+    // The first tick is shorter or longer than the others
+    physicsWorld.tickTime = timeSinceTick - static_cast<float>(ticks - 1.0) * TARGET_FRAME_TIME;
+    physicsWorld.accumulator = ticks * TARGET_FRAME_TIME;
+}
+
+// =========================
+// Breakable Joints
+// =========================
+
+static float* GetConstraintResults(uintptr_t constraint)
+{
+    using GetResults = float*(__thiscall*)(uintptr_t);
+    return (*reinterpret_cast<GetResults**>(constraint))[VT_CONSTRAINT_GET_RESULTS](constraint);
+}
+
+static int GetConstraintResultCount(uintptr_t constraint)
+{
+    using GetResultCount = int(__thiscall*)(uintptr_t);
+    return (*reinterpret_cast<GetResultCount**>(constraint))[VT_CONSTRAINT_GET_RESULT_COUNT](constraint);
+}
+
+static void SumBreakableImpulses(uintptr_t breakable)
+{
+    // The engine never uses the listener and its constructor sets it to 0
+    uint32_t& lastTick = *reinterpret_cast<uint32_t*>(breakable + OFF_BREAKABLE_LISTENER);
+    bool isNewTick = lastTick != s_worldTick;
+
+    if (lastTick == 0) s_breakableImpulses.erase(breakable);
+
+    lastTick = s_worldTick;
+
+    if (isNewTick && !s_breakableImpulses.contains(breakable)) return;
+
+    uintptr_t constraint = *reinterpret_cast<uintptr_t*>(breakable + OFF_BREAKABLE_CONSTRAINT);
+    float* results = GetConstraintResults(constraint);
+    int count = std::min(GetConstraintResultCount(constraint), MAX_CONSTRAINT_RESULTS);
+    BreakableImpulses& impulses = s_breakableImpulses[breakable];
+
+    // Impulse and friction data pairs
+    for (int i = 0; i < count; i++)
+    {
+        impulses.sums[i] += results[i * 2];
+        results[i * 2] = isNewTick ? impulses.sums[i] : 0.0f;
+    }
+
+    if (isNewTick) s_breakableImpulses.erase(breakable);
 }
 
 // =========================
@@ -1060,8 +1044,8 @@ static void SettleWorld(PhysicsWorld& physicsWorld, uintptr_t sim, float elapsed
 {
     RestoreBodies(physicsWorld);
 
-    ApplyKeyframeRequests(physicsWorld, 0.0f);
-    ClearKeyframeRequests(physicsWorld);
+    ApplyKeyframeRequests(physicsWorld, 0);
+    physicsWorld.requests.clear();
 
     if (elapsedTime > 0.0f)
     {
@@ -1074,8 +1058,8 @@ static void SettleWorld(PhysicsWorld& physicsWorld, uintptr_t sim, float elapsed
     PhysicsSimUpdate(sim, elapsedTime, targetFrameTime, maxSteps);
     physicsWorld.isSettling = false;
 
-    physicsWorld.tick++;
-    physicsWorld.lastUpdateTicked = true;
+    physicsWorld.bodies.clear();
+    physicsWorld.firstFrameSinceTick = physicsWorld.frame;
 }
 
 // =========================
@@ -1103,8 +1087,9 @@ static void __fastcall PhysicsSimUpdate_Hook(uintptr_t sim, int, float frameTime
 
     if (frameTime > 0.0f)
     {
-        physicsWorld->frameTime = frameTime;
         physicsWorld->accumulator += frameTime;
+        FollowFrames(*physicsWorld, frameTime);
+        physicsWorld->frameTime = frameTime;
     }
 
     int ticks = static_cast<int>(physicsWorld->accumulator / TARGET_FRAME_TIME);
@@ -1131,22 +1116,10 @@ static void __fastcall PhysicsSimUpdate_Hook(uintptr_t sim, int, float frameTime
         physicsWorld->isUpdating = true;
         PhysicsSimUpdate(sim, TARGET_FRAME_TIME * ticks, TARGET_FRAME_TIME, ticks);
         physicsWorld->isUpdating = false;
-
-        // It stepped differently than asked, show what was simulated
-        if (physicsWorld->tickIndex != ticks)
-        {
-            if (physicsWorld->tickIndex > 0)
-            {
-                ClearKeyframeRequests(*physicsWorld);
-                CaptureCurrentPoses(*physicsWorld);
-            }
-
-            ShowBodies(*physicsWorld, true);
-        }
     }
 
     physicsWorld->frame++;
-    physicsWorld->lastUpdateTicked = ticks > 0;
+    if (ticks > 0) physicsWorld->firstFrameSinceTick = physicsWorld->frame;
 }
 
 static int __fastcall PhysicsSimTerm_Hook(uintptr_t sim, int)
@@ -1170,6 +1143,8 @@ static int __fastcall PhysicsSimStepForward_Hook(uintptr_t ltPhysicsSim, int, fl
 
 static int __fastcall hkWorldStepDeltaTime_Hook(uintptr_t world, int, float deltaTime)
 {
+    s_worldTick++;
+
     PhysicsWorld* physicsWorld = FindPhysicsWorld(world);
 
     // Forces given during a settling step are for that step
@@ -1181,29 +1156,24 @@ static int __fastcall hkWorldStepDeltaTime_Hook(uintptr_t world, int, float delt
         return result;
     }
 
-    if (!physicsWorld || !physicsWorld->isUpdating)
-    {
-        if (physicsWorld) RestoreBodies(*physicsWorld);
-        return hkWorldStepDeltaTime(world, deltaTime);
-    }
+    if (!physicsWorld) return hkWorldStepDeltaTime(world, deltaTime);
 
     int remainingTicks = std::max(physicsWorld->ticksThisFrame - physicsWorld->tickIndex, 1);
     bool isLastTick = remainingTicks == 1;
 
     // The game keyframed once for the whole frame, its ticks share the way to the target
-    ApplyKeyframeRequests(*physicsWorld, 1.0f / (TARGET_FRAME_TIME * remainingTicks));
-
-    physicsWorld->tick++;
-    if (isLastTick) CapturePreviousPoses(*physicsWorld);
+    ApplyKeyframeRequests(*physicsWorld, remainingTicks);
+    int substeps = PrepareTick(*physicsWorld, isLastTick);
 
     physicsWorld->isStepping = true;
-    int result = StepWorld(*physicsWorld);
+    int result = StepWorld(*physicsWorld, substeps);
     physicsWorld->isStepping = false;
+    physicsWorld->tickTime = TARGET_FRAME_TIME;
     physicsWorld->tickIndex++;
 
     if (isLastTick)
     {
-        ClearKeyframeRequests(*physicsWorld);
+        ClearReachedKeyframeRequests(*physicsWorld);
         CaptureCurrentPoses(*physicsWorld);
 
         // Shown before the game updates its objects from the bodies
@@ -1220,17 +1190,19 @@ static uint8_t __fastcall RigidBodyKeyframe_Hook(uintptr_t rigidBody, int, const
 
     if (!physicsWorld || physicsWorld->isStepping)
     {
+        // Pushed by the player during a tick, as fast as at 60Hz
+        if (physicsWorld && !physicsWorld->isSettling) invDeltaTime = 1.0f / TARGET_FRAME_TIME;
+
         return RigidBodyKeyframe(rigidBody, transform, invDeltaTime);
     }
 
     // The velocity it sets is for one frame, but the frames between ticks aren't simulated
-    KeyframeRequest& request = s_keyframeRequests[entity];
-    request = {};
-    request.world = physicsWorld->world;
-    request.rigidBody = rigidBody;
-    request.motion = GetMotion(entity);
-    request.frame = physicsWorld->frame;
+    KeyframeRequest& request = GetKeyframeRequest(*physicsWorld, entity, rigidBody);
     request.invDeltaTime = invDeltaTime;
+    request.isSoft = false;
+
+    if (memcmp(request.transform, transform, sizeof(request.transform)) != 0) request.newTargetFrame = physicsWorld->frame;
+
     memcpy(request.transform, transform, sizeof(request.transform));
 
     return 1;
@@ -1242,16 +1214,34 @@ static void __cdecl RigidBodySoftKeyframe_Handler(uintptr_t entity, const HkVect
 
     if (!physicsWorld || physicsWorld->isStepping)
     {
+        if (physicsWorld && !physicsWorld->isSettling) invDeltaTime = 1.0f / TARGET_FRAME_TIME;
+
         CallSoftKeyframe(entity, position, rotation, invDeltaTime, weight, maxLinearVelocity, maxAngularVelocity);
         return;
     }
 
-    // Blends the velocity toward the target on each call, so once per tick
-    KeyframeRequest& request = s_keyframeRequests[entity];
-    request = {};
-    request.world = physicsWorld->world;
-    request.motion = GetMotion(entity);
-    request.frame = physicsWorld->frame;
+    uintptr_t motion = GetMotion(entity);
+    uintptr_t rigidBody = GetRigidBody(entity);
+
+    // A keyframed body has no velocity to blend
+    if (rigidBody && GetMotionType(motion) == MOTION_KEYFRAMED)
+    {
+        float framesPerTick = TARGET_FRAME_TIME * invDeltaTime;
+        float share = weight / (weight + (1.0f - weight) * framesPerTick);
+
+        __m128 current = LoadVector(motion + OFF_MOTION_TRANSFORM + 3 * sizeof(HkVector4));
+        __m128 between = _mm_add_ps(current, _mm_mul_ps(_mm_sub_ps(LoadVector(*position), current), _mm_set1_ps(share)));
+
+        float transform[7];
+        _mm_storeu_ps(transform, _mm_mul_ps(between, _mm_set1_ps(1.0f / GAME_TO_HAVOK_SCALE)));
+        _mm_storeu_ps(transform + 3, Nlerp(LoadVector(motion + OFF_MOTION_ROTATION), LoadVector(*rotation), share));
+
+        RigidBodyKeyframe_Hook(rigidBody, 0, transform, invDeltaTime);
+        return;
+    }
+
+    // Blends the velocity toward the target on each call
+    KeyframeRequest& request = GetKeyframeRequest(*physicsWorld, entity, rigidBody);
     request.position = *position;
     request.rotation = *rotation;
     request.invDeltaTime = invDeltaTime;
@@ -1259,6 +1249,7 @@ static void __cdecl RigidBodySoftKeyframe_Handler(uintptr_t entity, const HkVect
     request.maxLinearVelocity = maxLinearVelocity;
     request.maxAngularVelocity = maxAngularVelocity;
     request.isSoft = true;
+    request.newTargetFrame = request.frame;
 }
 
 static __declspec(naked) void RigidBodySoftKeyframe_Hook()
@@ -1280,12 +1271,47 @@ static __declspec(naked) void RigidBodySoftKeyframe_Hook()
 
 static int __fastcall RigidBodyTerm_Hook(uintptr_t rigidBody, int)
 {
-    if (uintptr_t entity = GetEntity(rigidBody))
+    uintptr_t entity = GetEntity(rigidBody);
+    EraseKeyframeRequest(entity);
+    int result = RigidBodyTerm(rigidBody);
+
+    EraseSimulatedBody(entity);
+
+    return result;
+}
+
+static int __fastcall RigidBodyTeleport_Hook(uintptr_t rigidBody, int, const float* transform)
+{
+    uintptr_t entity = GetEntity(rigidBody);
+    KeyframeRequest* request = FindKeyframeRequest(entity);
+
+    // In a frame of 0 ms the engine keyframes with a teleport to the pending target
+    bool isPendingTarget = request && request->isKeyframed && memcmp(request->transform, transform, sizeof(request->transform)) == 0;
+
+    // Movers that don't push are teleported to their next position, then keyframed to their next rotation
+    bool isTurnPending = request && request->isKeyframed && !isPendingTarget && memcmp(&request->transform[3], &transform[3], 4 * sizeof(float)) == 0 && request->isShown && request->motion == GetMotion(entity) && HasPose(request->motion, request->shown);
+
+    // The engine skips a teleport to the pose the body already has
+    if (request && !isPendingTarget && !isTurnPending)
     {
         ForgetBody(entity);
     }
 
-    return RigidBodyTerm(rigidBody);
+    int result = RigidBodyTeleport(rigidBody, transform);
+
+    if (isTurnPending)
+    {
+        // The next tick still has the whole turn to do
+        float start[7];
+        memcpy(start, transform, 3 * sizeof(float));
+        memcpy(start + 3, &request->restore.rotation, sizeof(HkVector4));
+
+        memcpy(request->transform, transform, sizeof(request->transform));
+        BuildKeyframedPose(request->motion, start, request->restore);
+        ReadPose(request->motion, request->shown);
+    }
+
+    return result;
 }
 
 static void __fastcall RigidBodySetKeyframed_Hook(uintptr_t rigidBody, int, bool keyframed)
@@ -1294,18 +1320,33 @@ static void __fastcall RigidBodySetKeyframed_Hook(uintptr_t rigidBody, int, bool
     PhysicsWorld* physicsWorld = FindEntityPhysicsWorld(entity);
     uintptr_t motion = entity ? GetMotion(entity) : 0;
 
-    // Made a ragdoll
+    // A body made a ragdoll keeps the velocity of its last keyframe
     if (physicsWorld && !physicsWorld->isStepping && !keyframed)
     {
         HandOverKeyframe(*physicsWorld, rigidBody, entity);
     }
 
+    // The keyframed motion is created from the pose of the dynamic one
+    if (physicsWorld && !physicsWorld->isStepping && keyframed && IsDynamicMotion(GetMotionType(motion)))
+    {
+        ForgetBody(entity);
+    }
+
     RigidBodySetKeyframed(rigidBody, keyframed);
+
+    uintptr_t island = physicsWorld && !keyframed ? GetIsland(entity) : 0;
+
+    // It falls too slowly at first for a sleep check that is due
+    if (island)
+    {
+        *reinterpret_cast<float*>(island + OFF_ISLAND_SLEEP_CHECK_TIME) = 0.0f;
+        *reinterpret_cast<float*>(island + OFF_ISLAND_LONG_SLEEP_CHECK_TIME) = 0.0f;
+    }
 
     // Its keyframes were for the motion it had
     if (entity && GetMotion(entity) != motion)
     {
-        s_keyframeRequests.Erase(entity);
+        EraseKeyframeRequest(entity);
     }
 }
 
@@ -1314,7 +1355,7 @@ static float GetForceScale(uintptr_t rigidBody)
     PhysicsWorld* physicsWorld = FindEntityPhysicsWorld(GetEntity(rigidBody));
     if (!physicsWorld || physicsWorld->isStepping || !(physicsWorld->frameTime > 0.0f)) return 1.0f;
 
-    return std::min(physicsWorld->frameTime / TARGET_FRAME_TIME, static_cast<float>(MAX_TICKS_PER_FRAME));
+    return std::min(physicsWorld->frameTime / physicsWorld->tickTime, static_cast<float>(MAX_TICKS_PER_FRAME));
 }
 
 static int __fastcall RigidBodyApplyForce_Hook(uintptr_t rigidBody, int, const float* force, const float* point)
@@ -1333,6 +1374,14 @@ static int __fastcall RigidBodyApplyTorque_Hook(uintptr_t rigidBody, int, const 
     return RigidBodyApplyTorque(rigidBody, scaledTorque);
 }
 
+static void __fastcall BreakableBuildJacobian_Hook(uintptr_t breakable, int, uintptr_t query, uintptr_t jacobians)
+{
+    // Breaks when the impulses of the last world step exceed the break force
+    if (!*reinterpret_cast<uint8_t*>(breakable + OFF_BREAKABLE_IS_BROKEN)) SumBreakableImpulses(breakable);
+
+    BreakableBuildJacobian(breakable, query, jacobians);
+}
+
 static void ApplyHavokPhysicsFix()
 {
     if (!HavokPhysicsFix) return;
@@ -1347,7 +1396,9 @@ static void ApplyHavokPhysicsFix()
     HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyKeyframe), &RigidBodyKeyframe_Hook, (LPVOID*)&RigidBodyKeyframe, g_State.CurrentFEARGame == FEAR);
     HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodySoftKeyframe), &RigidBodySoftKeyframe_Hook, (LPVOID*)&RigidBodySoftKeyframe, g_State.CurrentFEARGame == FEAR);
     HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyTerm), &RigidBodyTerm_Hook, (LPVOID*)&RigidBodyTerm, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyTeleport), &RigidBodyTeleport_Hook, (LPVOID*)&RigidBodyTeleport, g_State.CurrentFEARGame == FEAR);
     HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodySetKeyframed), &RigidBodySetKeyframed_Hook, (LPVOID*)&RigidBodySetKeyframed, g_State.CurrentFEARGame == FEAR);
     HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyApplyForce), &RigidBodyApplyForce_Hook, (LPVOID*)&RigidBodyApplyForce, g_State.CurrentFEARGame == FEAR);
     HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyApplyTorque), &RigidBodyApplyTorque_Hook, (LPVOID*)&RigidBodyApplyTorque, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::BreakableBuildJacobian), &BreakableBuildJacobian_Hook, (LPVOID*)&BreakableBuildJacobian, g_State.CurrentFEARGame == FEAR);
 }

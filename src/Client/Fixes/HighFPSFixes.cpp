@@ -38,6 +38,8 @@ struct SplashEntry
 {
     uint64_t key;
     double lastTime;
+    uint32_t tick;
+    int substep;
 };
 static std::array<SplashEntry, 64> splashCache{};
 static std::unordered_map<int, float> waveUpdateAccumulators;
@@ -379,20 +381,32 @@ static void __cdecl PolyGridFXCollisionHandlerCB_Hook(int hBody1, int hBody2, in
 	}
 
 	// Only process splash if this pair hasn't splashed this frame
-	if (!foundEntry || (currentGameTime - foundEntry->lastTime) >= TARGET_FRAME_TIME)
+	bool isAllowed = !foundEntry || (currentGameTime - foundEntry->lastTime) >= TARGET_FRAME_TIME;
+
+	if (foundEntry && HavokPhysicsFix)
+	{
+		isAllowed = foundEntry->tick != s_worldTick || foundEntry->substep == s_substep;
+	}
+
+	if (isAllowed)
 	{
 		PolyGridFXCollisionHandlerCB(hBody1, hBody2, a3, a4, a5, a6, a7);
 
 		if (foundEntry)
 		{
-			foundEntry->lastTime = currentGameTime;
+			*foundEntry = { key, currentGameTime, s_worldTick, s_substep };
 		}
 		else
 		{
 			// Overwrite oldest entry in circular buffer (size 64)
-			splashCache[splashIndex] = { key, currentGameTime };
+			splashCache[splashIndex] = { key, currentGameTime, s_worldTick, s_substep };
 			splashIndex = (splashIndex + 1) % splashCache.size();
 		}
+	}
+	else
+	{
+		// The contact is solid unless the handler sets 'bIgnoreCollision'
+		*a6 = 1;
 	}
 }
 
