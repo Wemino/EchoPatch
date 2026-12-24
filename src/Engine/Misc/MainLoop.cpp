@@ -52,6 +52,7 @@ static int __fastcall MainGameLoop_Hook(int thisPtr, int)
         if (auto* pTimingStruct = *reinterpret_cast<void**>(thisPtr + 0x5D0))
         {
             g_State.simulationFrameTime = *reinterpret_cast<float*>(static_cast<char*>(pTimingStruct) + 0x2C);
+            g_State.simulationTimeScale = static_cast<double>(*reinterpret_cast<unsigned int*>(static_cast<char*>(pTimingStruct) + 0x48)) / *reinterpret_cast<unsigned int*>(static_cast<char*>(pTimingStruct) + 0x4C);
             g_State.totalGameTime += g_State.simulationFrameTime;
         }
 

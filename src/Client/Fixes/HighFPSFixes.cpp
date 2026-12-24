@@ -18,11 +18,13 @@ static double turningWindowRealTime = 0.0;
 static double turningWindowFrameTime = 0.0;
 static double gotoNodeTime = 0.0;
 static double frictionGroundTime = 0.0;
+static double steepGroundTime = 0.0;
 static float turningRate = 0.0f;
 static float windowStartX = 0.0f;
 static float windowStartY = 0.0f;
 static float windowStartZ = 0.0f;
 static int impededWindowCount = 0;
+static float steepGroundPosition[3] = {};
 static float prevPosX = 0.0f;
 static float prevPosY = 0.0f;
 static float prevPosZ = 0.0f;
@@ -88,17 +90,26 @@ static bool __fastcall LoadFxDll_Hook(int thisPtr, int, char* Source, char a3)
 
 static void __fastcall UpdateWaveProp_Hook(int thisPtr, int, float frameDelta)
 {
+	// 'frameDelta' is scaled by slow-mo
+	float waveStep = static_cast<float>(TARGET_FRAME_TIME * g_State.simulationTimeScale);
+	if (waveStep <= 0.0f)
+		return;
+
+	// The start-up frames of the water aren't scaled
+	if (frameDelta > waveStep * 5)
+		waveStep = static_cast<float>(TARGET_FRAME_TIME);
+
 	// Updates water wave propagation at fixed time intervals for consistent simulation
 	float& waveUpdateAccumulator = waveUpdateAccumulators[thisPtr];
 	waveUpdateAccumulator += frameDelta;
 
-	if (waveUpdateAccumulator > TARGET_FRAME_TIME * 5)
-		waveUpdateAccumulator = TARGET_FRAME_TIME * 5;
+	if (waveUpdateAccumulator > waveStep * 5)
+		waveUpdateAccumulator = waveStep * 5;
 
-	while (waveUpdateAccumulator >= TARGET_FRAME_TIME)
+	while (waveUpdateAccumulator >= waveStep)
 	{
-		UpdateWaveProp(thisPtr, TARGET_FRAME_TIME);
-		waveUpdateAccumulator -= TARGET_FRAME_TIME;
+		UpdateWaveProp(thisPtr, waveStep);
+		waveUpdateAccumulator -= waveStep;
 	}
 }
 
@@ -383,6 +394,7 @@ static void __cdecl PolyGridFXCollisionHandlerCB_Hook(int hBody1, int hBody2, in
 	// Only process splash if this pair hasn't splashed this frame
 	bool isAllowed = !foundEntry || (currentGameTime - foundEntry->lastTime) >= TARGET_FRAME_TIME;
 
+	// Physics ticks are at 60Hz already, only the other substeps of one would add ripples
 	if (foundEntry && HavokPhysicsFix)
 	{
 		isAllowed = foundEntry->tick != s_worldTick || foundEntry->substep == s_substep;
@@ -574,6 +586,29 @@ static __declspec(naked) void TurningPerturbRate_Hook()
 	}
 }
 
+static float __cdecl MovementEncodingFrameTime(int hObject)
+{
+	// 0x2C = elapsed seconds, 0x48 / 0x4C = time scale
+	int timer = *reinterpret_cast<int*>(hObject + 0x4C);
+	if (!timer || *reinterpret_cast<unsigned int*>(timer + 0x48) == 0)
+		return static_cast<float>(g_State.simulationFrameTime);
+
+	// The animation moves by the player timer, which is scaled on top of the simulation timer
+	return *reinterpret_cast<float*>(timer + 0x2C) * *reinterpret_cast<unsigned int*>(timer + 0x4C) / *reinterpret_cast<unsigned int*>(timer + 0x48);
+}
+
+// Replaces 'ILTClient::GetFrameTime' in 'CMoveMgr::UpdateMovementEncoding', esi = CMoveMgr
+static __declspec(naked) void MovementEncodingFrameTime_Hook()
+{
+	__asm
+	{
+		push dword ptr [esi + 0x10]
+		call MovementEncodingFrameTime
+		add esp, 4
+		ret
+	}
+}
+
 static void __fastcall UpdatePushers_Hook(int thisPtr, int)
 {
 	using Velocity_t = int(__thiscall*)(int, int, float*);
@@ -714,6 +749,34 @@ unsigned int __fastcall HandleMsgSlowMo_Hook(int* pThis, int, void* pMsg)
 //  HighFPSFixes & PlayerAnimationFixes
 // ====================================
 
+// 'CMoveMgr::UpdateOnGround' clears 'm_bOnGround' on ground steeper than 45 degrees, the jump needs it
+static void UpdateSteepGround(int thisPtr)
+{
+	bool* pOnGround = reinterpret_cast<bool*>(thisPtr + 0x64);
+	bool isJumpHeld = (*reinterpret_cast<int*>(thisPtr + 0x28) & 0x10) != 0; // 'BC_CFLG_JUMP'
+	bool isOnSteepGround = *reinterpret_cast<int*>(thisPtr + 0x48) != -1 && *reinterpret_cast<float*>(thisPtr + 0x5C) < 0.707f;
+	int containerCode = *reinterpret_cast<int*>(thisPtr + 0xC0);
+	bool isInLiquid = containerCode >= 1 && containerCode <= 3;
+
+	float position[3];
+	EngineInterface::Call<int>(EngineInterface::GetClient(), EngineInterface::Slot::GetObjectPos, *reinterpret_cast<DWORD*>(thisPtr + 0x10), (void*)position);
+
+	float x = position[0] - steepGroundPosition[0];
+	float y = position[1] - steepGroundPosition[1];
+	float z = position[2] - steepGroundPosition[2];
+
+	if (*pOnGround || isInLiquid || x * x + y * y + z * z > 10.0f * 10.0f)
+	{
+		memcpy(steepGroundPosition, position, sizeof(position));
+		steepGroundTime = 0.0;
+	}
+	else if (isOnSteepGround)
+	{
+		steepGroundTime += g_State.simulationFrameTime;
+		*pOnGround = isJumpHeld && steepGroundTime >= 0.5;
+	}
+}
+
 static void __fastcall UpdateOnGround_Hook(int thisPtr, int)
 {
 	bool* pJumped = reinterpret_cast<bool*>(thisPtr + 0x78);
@@ -726,6 +789,11 @@ static void __fastcall UpdateOnGround_Hook(int thisPtr, int)
 	}
 
 	UpdateOnGround(thisPtr);
+
+	if (HighFPSFixes && g_State.CurrentFEARGame != FEARMP)
+	{
+		UpdateSteepGround(thisPtr);
+	}
 
 	// Maintain jump state for a few frames
 	if (jumpElapsedTime >= 0.0)

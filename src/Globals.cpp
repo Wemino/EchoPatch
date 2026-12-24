@@ -228,6 +228,7 @@ struct GlobalState
 	// Physics/Velocity
 	// ======================
 	double simulationFrameTime = 0.0;
+	double simulationTimeScale = 1.0;
 	double totalGameTime = 0.0;
 	double realFrameTime = 0.0;
 	double totalRealTime = 0.0;

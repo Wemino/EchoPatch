@@ -28,6 +28,7 @@ static void ApplyHighFPSFixesClientPatch()
 	DWORD addr_UpdateRotation = ScanModuleSignature(g_State.GameClient, "83 EC 54 A1 ?? ?? ?? ?? 8B 40 28 55 56 8B F1 57 8D 48 1C 51", "UpdateRotation");
 	DWORD addr_TimerIsTimedOut = ScanModuleSignature(g_State.GameClient, "8D BE 58 04 00 00 8B CF E8 ?? ?? ?? ?? 84 C0 74 18 C6 86 80 04 00 00 00", "TimerIsTimedOut");
 	DWORD addr_TurningPerturbRate = ScanModuleSignature(g_State.GameClient, "D8 2D ?? ?? ?? ?? D8 74 24 08 D9 54 24 08 D8 1D", "TurningPerturbRate");
+	DWORD addr_MovementEncodingFrameTime = ScanModuleSignature(g_State.GameClient, "FF ?? ?? 01 00 00 D8 15 ?? ?? ?? ?? DF E0 F6 C4 41 75 24 D8 3D", "MovementEncodingFrameTime");
 	DWORD addr_UpdatePushers = ScanModuleSignature(g_State.GameClient, "55 8B EC 83 E4 F8 81 EC D0 00 00 00 33 D2 83 C8 FF 53 8B D9 55", "UpdatePushers");
 	DWORD addr_UpdateGotoNodeMovement = ScanModuleSignature(g_State.GameClient, "A1 ?? ?? ?? ?? 83 EC 30 56 57 8B B8 20 06 00 00 85 FF 8B F1 0F 84", "UpdateGotoNodeMovement");
 	DWORD addr_UpdateDuck = ScanModuleSignature(g_State.GameClient, "51 A1 ?? ?? ?? ?? 53 56 8B F1 8B 48 14 8A 41 30 33 DB 3A C3 0F 85", "UpdateDuck");
@@ -51,6 +52,7 @@ static void ApplyHighFPSFixesClientPatch()
 		addr_TimerIsTimedOut == 0 ||
 		addr_MoveLocalSolidObject == 0 ||
 		addr_TurningPerturbRate == 0 ||
+		addr_MovementEncodingFrameTime == 0 ||
 		addr_UpdatePushers == 0 ||
 		addr_UpdateGotoNodeMovement == 0 ||
 		addr_UpdateDuck == 0 ||
@@ -82,6 +84,8 @@ static void ApplyHighFPSFixesClientPatch()
 	HookHelper::ApplyHook((void*)addr_UpdateDuck, &UpdateDuck_Hook, (LPVOID*)&UpdateDuck);
     MemoryHelper::MakeCALL(addr_TurningPerturbRate + 0x6, reinterpret_cast<uintptr_t>(&TurningPerturbRate_Hook));
     MemoryHelper::MakeNOP(addr_TurningPerturbRate + 0xB, 3);
+	MemoryHelper::MakeCALL(addr_MovementEncodingFrameTime, reinterpret_cast<uintptr_t>(&MovementEncodingFrameTime_Hook));
+	MemoryHelper::MakeNOP(addr_MovementEncodingFrameTime + 0x5, 1);
 	MemoryHelper::WriteMemory<uint8_t>(addr_CameraSmoothingStart + 0xC, 0x01);
 	g_State.isClientSlowMoTracked = true;
 
