@@ -2,12 +2,13 @@
 
 #include "../../Globals.cpp"
 
-// 'EnumAITargetType', 'ENUM_AIWMFACT_TYPE' and 'EnumCharacterStance'
+// 'EnumAITargetType', 'ENUM_AIWMFACT_TYPE', 'EnumCharacterStance' and 'ENUM_AIFiringState'
 static constexpr int AITargetTypeCharacter = 0x2;
 static constexpr int AITargetTypeObject = 0x40;
 static constexpr int AIFactTypeCharacter = 1;
 static constexpr int AIFactTypeObject = 7;
 static constexpr int AICharStanceLike = 1;
+static constexpr int AIFiringStateThrowing = 5;
 
 // CAIWMFact, same in every game
 static constexpr int AIFactTypeOffset = 0x4;
@@ -19,6 +20,54 @@ static constexpr DWORD AIFactMaskTypeAndTarget = 0x12;
 
 // 'm_lstWMFacts' of CAIWorkingMemory
 static constexpr int AIWorkingMemoryFactsOffset = 0xC;
+
+// CAINavMesh, same in every game
+static constexpr int AINavMeshPolyCountOffset = 0x24;
+static constexpr int AINavMeshPolysOffset = 0x28;
+static constexpr int AINavMeshEdgeCountOffset = 0x7C;
+static constexpr int AINavMeshEdgesOffset = 0x80;
+
+// CAINavMeshPoly
+static constexpr int AIPolySize = 0x48;
+static constexpr int AIPolyMinOffset = 0x20;
+static constexpr int AIPolyMaxOffset = 0x2C;
+static constexpr int AIPolyEdgeCountOffset = 0x38;
+static constexpr int AIPolyEdgeListOffset = 0x3C;
+
+// CAINavMeshEdge
+static constexpr int AIEdgeSize = 0x48;
+static constexpr int AIEdgeTypeOffset = 0x4;
+static constexpr int AIEdgeVert0Offset = 0x8;
+static constexpr int AIEdgeVert1Offset = 0x18;
+static constexpr int AIEdgeMidOffset = 0x28;
+static constexpr int AIEdgePolyAOffset = 0x34;
+static constexpr int AIEdgePolyBOffset = 0x38;
+static constexpr int AIEdgeNormalOffset = 0x3C;
+static constexpr int AIEdgeTypeBorder = 0;
+static constexpr int AIEdgeTypeInner = 1;
+
+struct AINavMeshJoin
+{
+    int polyCount;
+    int edgeCount;
+    int movedEdge;
+    int targetEdge;
+    int portalEdge;
+};
+
+// Borders that touch or lie up to 10 units apart, the shorter one becomes the portal between both polygons
+static constexpr AINavMeshJoin AINavMeshJoins[] =
+{
+    { 1326, 3150, 1793, 1534, 1793 }, // FEAR 'Facility_Upper'
+    { 1988, 4611,  606,  716,  606 }, // FEAR 'Factory'
+    { 1988, 4611,  796,  799,  796 },
+    { 1058, 2413, 1789, 1911, 1911 }, // FEARXP 'Warehouse_01'
+    {  941, 2096,  147,  164,  147 }, // FEARXP 'Subway_03'
+    {  941, 2096,  155,  164,  155 },
+    { 1288, 2950, 1622,  668, 1622 }  // FEARXP2 'W17_Escape'
+};
+
+static int aiNavMeshEdgeLists[_countof(AINavMeshJoins)][8] = {};
 
 static int aiWorkingMemoryOffset = 0;
 static int aiBlackBoardOffset = 0;
@@ -43,6 +92,9 @@ void(__thiscall* WMFactSetFactFlags)(int, int, float) = nullptr;
 int(__thiscall* CharacterDBGetStance)(int, int, int) = nullptr;
 bool(__cdecl* AIIsAI)(int) = nullptr;
 bool(__cdecl* AIIsCharacter)(int) = nullptr;
+void(__thiscall* HHWeaponModelSetup)(int, int, int, const char*) = nullptr;
+void(__thiscall* WeaponHideWeapon)(int, bool) = nullptr;
+void(__thiscall* AINavMeshRuntimeSetup)(int, int, bool) = nullptr;
 
 // ===========================
 // AIFixes
@@ -176,6 +228,142 @@ static __declspec(naked) void AISquadLoadActivity_Hook()
     }
 }
 
+// Replaces 'CAIWeaponThrown::Deselect', an empty function
+static void __fastcall AIWeaponThrownDeselect_Hook(int thisPtr, int, int pAI)
+{
+    *(int*)(thisPtr + 0x24) = 0; // 'm_eFiringState'
+
+    int pWeapon = *(int*)(thisPtr + 0x4); // 'm_pWeapon'
+    if (pWeapon)
+        WeaponHideWeapon(pWeapon, true);
+}
+
+// Replaces 'CAIWeaponThrown::Update', the model of a thrown weapon is in 'LeftHandWeapon' and the game only loads 'RightHandWeapon'
+static void __fastcall AIWeaponThrownUpdate_Hook(int thisPtr, int, int pAI)
+{
+    int* pFiringState = (int*)(thisPtr + 0x24); // 'm_eFiringState'
+    bool* pIsHidden = (bool*)(thisPtr + 0x48); // 'm_bHidden'
+
+    // 'CAIWeaponThrown::Fire' hides the weapon once it's thrown
+    if (*pFiringState == AIFiringStateThrowing && *pIsHidden)
+        return;
+
+    *pFiringState = AIFiringStateThrowing;
+
+    int pWeapon = *(int*)(thisPtr + 0x4); // 'm_pWeapon'
+    if (!pWeapon)
+        return;
+
+    // 'm_bHidden' of CWeapon is set until the model is shown
+    int hModel = *(int*)(pWeapon + 0x24); // 'm_hModelObject'
+    if (hModel && *(bool*)(pWeapon + 0xC0))
+        HHWeaponModelSetup(AIHandleToObject(hModel), pWeapon, *(int*)(pWeapon + 0x50), "LeftHandWeapon");
+
+    *pIsHidden = false;
+}
+
+static void MoveAINavMeshEdge(int polys, int edges, int movedEdge, int targetEdge)
+{
+    int edge = edges + movedEdge * AIEdgeSize;
+    float* mid = (float*)(edge + AIEdgeMidOffset);
+    float* normal = (float*)(edge + AIEdgeNormalOffset);
+    float* targetMid = (float*)(edges + targetEdge * AIEdgeSize + AIEdgeMidOffset);
+
+    float distance = (targetMid[0] - mid[0]) * normal[0] + (targetMid[2] - mid[2]) * normal[2];
+    if (distance == 0.0f)
+        return;
+
+    float offsetX = normal[0] * distance;
+    float offsetZ = normal[2] * distance;
+    float oldVerts[2][2] =
+    {
+        { *(float*)(edge + AIEdgeVert0Offset), *(float*)(edge + AIEdgeVert0Offset + 0x8) },
+        { *(float*)(edge + AIEdgeVert1Offset), *(float*)(edge + AIEdgeVert1Offset + 0x8) }
+    };
+
+    int poly = polys + *(int*)(edge + AIEdgePolyAOffset) * AIPolySize;
+    float* polyMin = (float*)(poly + AIPolyMinOffset);
+    float* polyMax = (float*)(poly + AIPolyMaxOffset);
+    int* edgeList = *(int**)(poly + AIPolyEdgeListOffset);
+
+    for (int i = 0; i < *(int*)(poly + AIPolyEdgeCountOffset); i++)
+    {
+        int polyEdge = edges + edgeList[i] * AIEdgeSize;
+        float* verts[2] = { (float*)(polyEdge + AIEdgeVert0Offset), (float*)(polyEdge + AIEdgeVert1Offset) };
+        bool moved = false;
+
+        for (float* vert : verts)
+        {
+            if ((vert[0] != oldVerts[0][0] || vert[2] != oldVerts[0][1]) && (vert[0] != oldVerts[1][0] || vert[2] != oldVerts[1][1]))
+                continue;
+
+            vert[0] += offsetX;
+            vert[2] += offsetZ;
+            polyMin[0] = std::min(polyMin[0], vert[0]);
+            polyMin[2] = std::min(polyMin[2], vert[2]);
+            polyMax[0] = std::max(polyMax[0], vert[0]);
+            polyMax[2] = std::max(polyMax[2], vert[2]);
+            moved = true;
+        }
+
+        if (!moved)
+            continue;
+
+        mid = (float*)(polyEdge + AIEdgeMidOffset);
+        mid[0] = (verts[0][0] + verts[1][0]) * 0.5f;
+        mid[2] = (verts[0][2] + verts[1][2]) * 0.5f;
+
+        normal = (float*)(polyEdge + AIEdgeNormalOffset);
+        float normalX = verts[1][2] - verts[0][2];
+        float normalZ = verts[0][0] - verts[1][0];
+        float length = sqrtf(normalX * normalX + normalZ * normalZ);
+        if (normalX * normal[0] + normalZ * normal[2] < 0.0f)
+            length = -length;
+
+        normal[0] = normalX / length;
+        normal[2] = normalZ / length;
+    }
+}
+
+static void __fastcall AINavMeshRuntimeSetup_Hook(int thisPtr, int, int pData, bool bDelete)
+{
+    AINavMeshRuntimeSetup(thisPtr, pData, bDelete);
+
+    if (!*(bool*)thisPtr) // 'm_bNMInitialized'
+        return;
+
+    int polys = *(int*)(thisPtr + AINavMeshPolysOffset);
+    int edges = *(int*)(thisPtr + AINavMeshEdgesOffset);
+
+    for (int i = 0; i < _countof(AINavMeshJoins); i++)
+    {
+        const AINavMeshJoin& join = AINavMeshJoins[i];
+        if (*(int*)(thisPtr + AINavMeshPolyCountOffset) != join.polyCount || *(int*)(thisPtr + AINavMeshEdgeCountOffset) != join.edgeCount)
+            continue;
+
+        // The data of the level is kept when its server restarts
+        int portal = edges + join.portalEdge * AIEdgeSize;
+        if (*(int*)(portal + AIEdgeTypeOffset) != AIEdgeTypeBorder)
+            continue;
+
+        MoveAINavMeshEdge(polys, edges, join.movedEdge, join.targetEdge);
+
+        // The portal is already an edge of its own polygon, the other one gets it as an additional edge
+        int border = edges + (join.portalEdge == join.movedEdge ? join.targetEdge : join.movedEdge) * AIEdgeSize;
+        int polyB = *(int*)(border + AIEdgePolyAOffset);
+        int poly = polys + polyB * AIPolySize;
+        int edgeCount = *(int*)(poly + AIPolyEdgeCountOffset);
+
+        memcpy(aiNavMeshEdgeLists[i], *(int**)(poly + AIPolyEdgeListOffset), edgeCount * sizeof(int));
+        aiNavMeshEdgeLists[i][edgeCount] = join.portalEdge;
+        *(int**)(poly + AIPolyEdgeListOffset) = aiNavMeshEdgeLists[i];
+        *(int*)(poly + AIPolyEdgeCountOffset) = edgeCount + 1;
+
+        *(int*)(portal + AIEdgeTypeOffset) = AIEdgeTypeInner;
+        *(int*)(portal + AIEdgePolyBOffset) = polyB;
+    }
+}
+
 static void ApplyAIFixesServerPatch()
 {
     if (!AIFixes || g_State.CurrentFEARGame == FEARMP) return;
@@ -185,12 +373,23 @@ static void ApplyAIFixesServerPatch()
     DWORD addr_DamagerTargetFact = ScanModuleSignature(g_State.GameServer, "E8 ?? ?? ?? ?? 83 C4 04 F6 D8 68 00 00 80 3F 8D 4C 24 24 1B C0 83 E0 FA 83 C0 07 8B F0 56 89 74 24 20 E8 ?? ?? ?? ?? 68 00 00 80 3F 55 8D 4C 24 28 E8 ?? ?? ?? ?? 8B 8B ?? ?? 00 00 8D 54 24 20 52 E8 ?? ?? ?? ?? 85 C0 75 73 8B 8B ?? ?? 00 00 56 E8 ?? ?? ?? ?? 8B F0 68 00 00 80 3F 55 8B CE E8 ?? ?? ?? ?? 8D 44 24 1C 50 8D 4C 24 18 51 8B CF E8 ?? ?? ?? ?? 8B 54 24 1C 8B 44 24 14 6A 00 52 50 8B CE E8 ?? ?? ?? ?? 68 00 00 80 3F 8B CF E8 ?? ?? ?? ?? 50 8B CE E8 ?? ?? ?? ?? 68 00 00 80 3F 6A 00 8B CE E8 ?? ?? ?? ?? 68 00 00 80 3F 6A 00 8B CE E8 ?? ?? ?? ?? 8B 74 24 18 83 FE 01 8B 4C 24 10 5D 57 53 75 07 E8 ?? ?? ?? ?? EB 05 E8", "DamagerTargetFact");
     DWORD addr_TargetSelectTargetObject = ScanModuleSignature(g_State.GameServer, "56 8B 74 24 08 85 F6 0F 84 93 00 00 00 53 8B 5C 24 10 85 DB 0F 84 85 00 00 00 57 8B CB E8 ?? ?? ?? ?? 8B F8 8D 44 24 14 50 8D 4C 24 14 51 8B CB E8 ?? ?? ?? ?? 8B 96 ?? ?? 00 00 C7 82 ?? ?? 00 00 40 00 00 00 8B 86 ?? ?? 00 00 8B 4C 24 10 89 88 ?? ?? 00 00 8B 96 ?? ?? 00 00 8B 44 24 14 89 82 ?? ?? 00 00 8B 0D ?? ?? ?? ?? 8B 11 8B 9E ?? ?? 00 00 FF 92 ?? ?? 00 00 DD 9B ?? ?? 00 00 8B B6 ?? ?? 00 00 8B 46 ?? 83 C6 ?? 3B F8", "TargetSelectTargetObject");
     DWORD addr_AISquadLoadActivity = ScanModuleSignature(g_State.GameServer, "83 F8 FF 75 0C C7 87 6C 01 00 00 00 00 00 00 EB 0D 8B 84 87 70 01 00 00 89 87 6C 01 00 00", "AISquadLoadActivity");
+    DWORD addr_HHWeaponModelSetup = ScanModuleSignature(g_State.GameServer, "81 EC ?? ?? 00 00 53 55 56 57 33 FF 89 4C 24 14 8D 8C 24 18 01 00 00", "HHWeaponModelSetup");
+    DWORD addr_AIWeaponThrown = ScanModuleSignature(g_State.GameServer, "C7 06 ?? ?? ?? ?? C6 46 48 00 C7 46 4C FF FF FF FF", "AIWeaponThrown");
+    DWORD addr_AINavMeshRuntimeSetup = ScanModuleSignature(g_State.GameServer, "8B 44 24 04 85 C0 56 8B F1 0F 84 ?? ?? 00 00 80 3E 00 0F 85 ?? ?? 00 00 8B 4E 08", "AINavMeshRuntimeSetup");
+    DWORD addr_AIWeaponThrownFan = 0;
+
+    if (g_State.CurrentFEARGame == FEARXP2)
+        addr_AIWeaponThrownFan = ScanModuleSignature(g_State.GameServer, "C7 06 ?? ?? ?? ?? C7 46 50 00 00 00 00 8B 0D ?? ?? ?? ?? 68", "AIWeaponThrownFan");
 
     if (addr_AllyDisturbanceValidatePreconditions == 0 ||
         addr_AllyDisturbanceActivate == 0 ||
         addr_DamagerTargetFact == 0 ||
         addr_TargetSelectTargetObject == 0 ||
-        addr_AISquadLoadActivity == 0)
+        addr_AISquadLoadActivity == 0 ||
+        addr_HHWeaponModelSetup == 0 ||
+        addr_AIWeaponThrown == 0 ||
+        addr_AINavMeshRuntimeSetup == 0 ||
+        (addr_AIWeaponThrownFan == 0 && g_State.CurrentFEARGame == FEARXP2))
         return;
 
     aiWorkingMemoryOffset = MemoryHelper::ReadMemory<int>(addr_AllyDisturbanceValidatePreconditions + 0xB);
@@ -216,9 +415,23 @@ static void ApplyAIFixesServerPatch()
     WMFactSetFactFlags = reinterpret_cast<decltype(WMFactSetFactFlags)>(MemoryHelper::ResolveRelativeAddress(addr_DamagerTargetFact, 0xB5));
     TargetSelectTargetCharacter = reinterpret_cast<decltype(TargetSelectTargetCharacter)>(MemoryHelper::ResolveRelativeAddress(addr_DamagerTargetFact, 0xCA));
     TargetSelectTargetObject = reinterpret_cast<decltype(TargetSelectTargetObject)>(addr_TargetSelectTargetObject);
+    HHWeaponModelSetup = reinterpret_cast<decltype(HHWeaponModelSetup)>(addr_HHWeaponModelSetup);
+    WeaponHideWeapon = reinterpret_cast<decltype(WeaponHideWeapon)>(MemoryHelper::ResolveRelativeAddress(addr_HHWeaponModelSetup, 0x196));
 
     MemoryHelper::MakeJMP(addr_AllyDisturbanceValidatePreconditions, reinterpret_cast<uintptr_t>(&AllyDisturbanceValidatePreconditions_Hook));
     MemoryHelper::MakeJMP(addr_AllyDisturbanceActivate, reinterpret_cast<uintptr_t>(&AllyDisturbanceActivate_Hook));
     MemoryHelper::MakeCALL(addr_AISquadLoadActivity + 0x11, reinterpret_cast<uintptr_t>(&AISquadLoadActivity_Hook));
     MemoryHelper::MakeNOP(addr_AISquadLoadActivity + 0x16, 8);
+
+    for (DWORD addr : { addr_AIWeaponThrown, addr_AIWeaponThrownFan })
+    {
+        if (addr == 0)
+            continue;
+
+        DWORD vtable = MemoryHelper::ReadMemory<DWORD>(addr + 0x2);
+        MemoryHelper::WriteMemory<DWORD>(vtable + 0x20, (DWORD)&AIWeaponThrownDeselect_Hook);
+        MemoryHelper::WriteMemory<DWORD>(vtable + 0x24, (DWORD)&AIWeaponThrownUpdate_Hook);
+    }
+
+    HookHelper::ApplyHookReplaceable((void*)addr_AINavMeshRuntimeSetup, &AINavMeshRuntimeSetup_Hook, (LPVOID*)&AINavMeshRuntimeSetup);
 }
