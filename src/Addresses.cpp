@@ -59,6 +59,9 @@ enum class Addr
 	// WindowedFixes
 	SetGamma,
 
+	// SoundFixes
+	ParseWave,
+
 	// FixScriptedAnimationCrash
 	GetSocketTransform,
 
@@ -77,6 +80,9 @@ enum class Addr
 	BuildSceneView,
 	SetSceneTransforms,
 	ClearSceneDepth,
+
+	// FixTextAtlasSize
+	GetTextAtlasSize,
 
 	// FixKeyboardInputLanguage
 	GetDeviceObjectName,
@@ -254,6 +260,9 @@ namespace
 		// WindowedFixes
 		/* SetGamma                         */ {  0xFFB50,  0xFFC70, 0x1997A0, 0x19ADD0 },
 
+		// SoundFixes
+		/* ParseWave                        */ {  0x77110,  0x77230,  0xA19B0,  0xA2A10 },
+
 		// FixScriptedAnimationCrash
 		/* GetSocketTransform               */ {  0x36F10,      0x0,      0x0,      0x0 },
 
@@ -272,6 +281,9 @@ namespace
 		/* BuildSceneView                   */ { 0x109750, 0x109870, 0x1A7180, 0x1A8850 },
 		/* SetSceneTransforms               */ {  0xFFC80,  0xFFDA0, 0x1998D0, 0x19AF00 },
 		/* ClearSceneDepth                  */ { 0x1184BB, 0x1185DB, 0x1BD89B, 0x1BF33B },
+
+		// FixTextAtlasSize
+		/* GetTextAtlasSize                 */ {  0x85161,  0x85281,  0xB9E91,  0xBAEE1 },
 
 		// FixKeyboardInputLanguage
 		/* GetDeviceObjectName              */ {  0x815A0,  0x816C0,  0xB52D0,  0xB6350 },

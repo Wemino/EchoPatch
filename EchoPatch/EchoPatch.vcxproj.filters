@@ -128,6 +128,9 @@
     <ClInclude Include="..\src\Client\Fixes\PlayerAnimationFixes.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Client\Fixes\SoundFixes.cpp">
+      <Filter>Client\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\WeaponFixes.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>
@@ -275,6 +278,9 @@
     <ClInclude Include="..\src\Engine\Fixes\FixSoundWindow.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\FixTextAtlasSize.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixZFighting.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
@@ -297,6 +303,9 @@
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\ReduceTextureMemory.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\SoundFixes.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Graphics\MaxFPS.cpp">
@@ -360,6 +369,9 @@
       <Filter>Server\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Server\Fixes\HighFPSFixes.cpp">
+      <Filter>Server\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Server\Fixes\SoundFixes.cpp">
       <Filter>Server\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Server\Fixes\WeaponFixes.cpp">

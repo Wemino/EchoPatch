@@ -709,6 +709,21 @@ static void ApplyWeaponFixesClientPatch()
     HookHelper::ApplyHook((void*)addr_HUDWeaponListUpdate, &HUDWeaponListUpdate_Hook, (LPVOID*)&HUDWeaponListUpdate);
 }
 
+static void ApplySoundFixesClientPatch()
+{
+    if (!SoundFixes) return;
+
+    DWORD addr_CollisionActorHandleCollision = ScanModuleSignature(g_State.GameClient, "D9 44 03 50 D8 1F DF E0 F6 C4 05 7A 07", "CollisionActorHandleCollision");
+
+    if (addr_CollisionActorHandleCollision == 0)
+        return;
+
+    addr_CollisionActorHandleCollision -= 0x40;
+    CollisionResponseIsDone = reinterpret_cast<decltype(CollisionResponseIsDone)>(MemoryHelper::ResolveRelativeAddress(addr_CollisionActorHandleCollision, 0x34));
+    CollisionResponseInit = reinterpret_cast<decltype(CollisionResponseInit)>(MemoryHelper::ResolveRelativeAddress(addr_CollisionActorHandleCollision, 0x82));
+    MemoryHelper::MakeJMP(addr_CollisionActorHandleCollision, reinterpret_cast<uintptr_t>(&CollisionActorHandleCollision_Hook));
+}
+
 static void ApplyFixCameraPitchSnapClientPatch()
 {
 	if (!FixCameraPitchSnap && CustomFOV == 0.0f && !EchoPatchMenu) return;
@@ -1131,6 +1146,7 @@ void ApplyClientPatch()
 	ApplyAutoResolutionClientPatch();
 	ApplyKeyboardInputLanguageClientCheck();
 	ApplyWeaponFixesClientPatch();
+	ApplySoundFixesClientPatch();
 	ApplyFixCameraPitchSnapClientPatch();
 	ApplyCustomFOVClientPatch();
 	ApplyUnifyWeaponCameraPositionClientPatch();

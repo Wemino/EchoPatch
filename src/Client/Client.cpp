@@ -51,6 +51,10 @@ int(__thiscall* GetCurrentAnimProp)(int, int, int) = nullptr;
 void(__thiscall* HUDWeaponListUpdate)(int) = nullptr;
 void(__thiscall* HUDWeaponSelect)(int, bool) = nullptr;
 
+// SoundFixes
+bool(__thiscall* CollisionResponseIsDone)(int) = nullptr;
+bool(__thiscall* CollisionResponseInit)(int, int, int, bool, int) = nullptr;
+
 // HighResolutionReflections
 bool(__thiscall* RenderTargetGroupFXCreateRenderTarget)(int, uint32_t) = nullptr;
 bool(__thiscall* RenderTargetGroupFXUpdate)(int) = nullptr;
