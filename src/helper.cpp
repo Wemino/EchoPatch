@@ -441,12 +441,9 @@ namespace IniHelper
 		iniFile->read(iniReader);
 	}
 
-	inline void Save()
+	inline bool Save()
 	{
-		if (iniFile)
-		{
-			iniFile->write(iniReader);
-		}
+		return iniFile && iniFile->write(iniReader);
 	}
 
 	inline float ReadFloat(const char* sectionName, const char* valueName, float defaultValue)

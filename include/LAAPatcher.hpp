@@ -22,10 +22,11 @@ namespace LAAPatcher
 	constexpr uint32_t STEAM_PATCHED_HASH = 0x8786B8E8;
 
 	constexpr wchar_t RESTART_ENV_VAR[] = L"ECHOPATCH_LAA_RESTART";
-	constexpr wchar_t PATCH_ENV_VAR[] = L"ECHOPATCH_LAA_PATCH";
+	constexpr char DISABLE_HINT[] = "(Selecting No disables this check, it can be enabled again by setting CheckLAAPatch=1 in the [Fixes] section of EchoPatch.ini)";
 
 	enum class PatchResult
 	{
+		NotNeeded,
 		Patched,
 		Declined,
 		Failed
@@ -35,14 +36,16 @@ namespace LAAPatcher
 	// Error Handling
 	// ========================
 
-	inline void ShowError(const char* message)
+	inline std::string lastError;
+
+	inline void SetError(const std::string& message)
 	{
-		MessageBoxA(NULL, message, "EchoPatch - LAAPatcher Error", MB_ICONERROR);
+		lastError = message;
 	}
 
-	inline void ShowError(const std::string& message)
+	inline int ShowMessage(const std::string& message, const char* title, UINT type)
 	{
-		MessageBoxA(NULL, message.c_str(), "EchoPatch - LAAPatcher Error", MB_ICONERROR);
+		return MessageBoxA(NULL, message.c_str(), title, type | MB_SETFOREGROUND | MB_TOPMOST);
 	}
 
 	// fs::path::string() throws if the path has characters that don't exist in the ANSI code page
@@ -450,6 +453,13 @@ namespace LAAPatcher
 	// File Replacement
 	// ========================
 
+	inline std::string GetAccessDeniedError(const std::string& exeName)
+	{
+		return "LAA Patch failed: Windows is blocking the modification of " + exeName + " (Access Denied).\n\n"
+			"Please start the game once as Administrator and try again.\n"
+			"If it still fails, your Anti-Virus may be blocking it, add an exception for the game folder.";
+	}
+
 	// Writes the patched file next to the executable, validates it, then swaps them (the original is kept as a backup)
 	inline bool ReplaceExecutable(const fs::path& exePath, const std::vector<uint8_t>& buffer)
 	{
@@ -466,7 +476,7 @@ namespace LAAPatcher
 			if (ec)
 			{
 				sprintf_s(error, "Failed to remove existing .new file.\nPath: %s\nError: %d", PathToString(newPath).c_str(), ec.value());
-				ShowError(error);
+				SetError(error);
 				return false;
 			}
 		}
@@ -476,21 +486,20 @@ namespace LAAPatcher
 			if (!outFile)
 			{
 				DWORD err = GetLastError();
-				if (err == ERROR_ACCESS_DENIED)
-					sprintf_s(error, "Unable to write patched file (Access Denied).\n\nYour Anti-Virus may be blocking modification.\nPlease add an exception for this folder.\nPath: %s", PathToString(newPath).c_str());
-				else
-					sprintf_s(error, "Failed to create patched file.\nPath: %s\nError: %d", PathToString(newPath).c_str(), err);
-
-				ShowError(error);
+				sprintf_s(error, "Failed to create patched file.\nPath: %s\nError: %d", PathToString(newPath).c_str(), err);
+				SetError(err == ERROR_ACCESS_DENIED ? GetAccessDeniedError(exeName) : error);
 				return false;
 			}
 
 			outFile.write(reinterpret_cast<const char*>(buffer.data()), buffer.size());
 
+			// An open file can't be removed
+			outFile.close();
+
 			if (!outFile.good())
 			{
 				sprintf_s(error, "Failed to write patched file data.\nPath: %s", PathToString(newPath).c_str());
-				ShowError(error);
+				SetError(error);
 				fs::remove(newPath, ec);
 				return false;
 			}
@@ -508,21 +517,23 @@ namespace LAAPatcher
 		if (!ReadFile(newPath, writtenData) || writtenData != buffer)
 		{
 			sprintf_s(error, "Validation failed: Patched file was not written correctly.\nPath: %s", PathToString(newPath).c_str());
-			ShowError(error);
+			SetError(error);
 			fs::remove(newPath, ec);
 			return false;
 		}
 
 		// Don't overwrite an existing backup unless it's identical to the current executable
 		std::vector<uint8_t> bakData, exeData;
-		if (fs::exists(bakPath, ec) && !(ReadFile(bakPath, bakData) && ReadFile(exePath, exeData) && bakData == exeData))
+		ReadFile(exePath, exeData);
+
+		for (int i = 1; fs::exists(bakPath, ec) && !(ReadFile(bakPath, bakData) && bakData == exeData); i++)
 		{
-			for (int i = 1; fs::exists(bakPath, ec); i++)
-			{
-				bakPath = exePath;
-				bakPath += ".bak" + std::to_string(i);
-			}
+			bakPath = exePath;
+			bakPath += ".bak" + std::to_string(i);
 		}
+
+		// A read-only backup can't be replaced
+		SetFileAttributesW(bakPath.wstring().c_str(), FILE_ATTRIBUTE_NORMAL);
 
 		if (!MoveFileWithRetry(exePath, bakPath, MOVEFILE_REPLACE_EXISTING))
 		{
@@ -530,11 +541,7 @@ namespace LAAPatcher
 
 			if (err == ERROR_ACCESS_DENIED)
 			{
-				sprintf_s(error, "LAA Patch failed: Access Denied (Error 5).\n\n"
-					"Windows is blocking the modification of %s.\n"
-					"Please restart the game as Administrator to apply the patch.\n\n"
-					"You can disable this check by setting CheckLAAPatch=0 in EchoPatch.ini", exeName.c_str());
-				ShowError(error);
+				SetError(GetAccessDeniedError(exeName));
 				fs::remove(newPath, ec);
 				return false;
 			}
@@ -546,12 +553,12 @@ namespace LAAPatcher
 
 				if (exeHash == NOCD_HASH)
 				{
-					ShowError("LAA Patch failed: Detected obsolete NO-CD version.\n\nThis version cannot be patched while running.");
+					SetError("LAA Patch failed: Detected obsolete NO-CD version.\n\nThis version cannot be patched while running.");
 				}
 				else
 				{
-					sprintf_s(error, "LAA Patch failed: %s is locked by another process.\n\nError: %d\n\nYou can disable this check by setting CheckLAAPatch=0 in EchoPatch.ini", exeName.c_str(), err);
-					ShowError(error);
+					sprintf_s(error, "LAA Patch failed: %s is locked by another process.\n\nError: %d", exeName.c_str(), err);
+					SetError(error);
 				}
 
 				fs::remove(newPath, ec);
@@ -559,7 +566,7 @@ namespace LAAPatcher
 			}
 
 			sprintf_s(error, "Failed to backup %s.\n\nError: %d", exeName.c_str(), err);
-			ShowError(error);
+			SetError(error);
 			fs::remove(newPath, ec);
 			return false;
 		}
@@ -571,12 +578,12 @@ namespace LAAPatcher
 			if (!MoveFileWithRetry(bakPath, exePath, 0))
 			{
 				sprintf_s(error, "Failed to rename patched file to %s, and restoring the backup also failed.\n\nError: %d\n\nPlease close the game and rename %s back to %s.", exeName.c_str(), err, PathToString(bakPath.filename()).c_str(), exeName.c_str());
-				ShowError(error);
+				SetError(error);
 				return false;
 			}
 
 			sprintf_s(error, "Failed to rename patched file to %s. Restored from backup.\n\nError: %d", exeName.c_str(), err);
-			ShowError(error);
+			SetError(error);
 			fs::remove(newPath, ec);
 			return false;
 		}
@@ -607,35 +614,34 @@ namespace LAAPatcher
 		}
 	}
 
-	inline bool StartNewInstance(const fs::path& exePath, bool applyPatch = false)
+	inline fs::path GetExecutablePath()
 	{
+		wchar_t path[MAX_PATH];
+		DWORD length = GetModuleFileNameW(NULL, path, MAX_PATH);
+		return length > 0 && length < MAX_PATH ? fs::path(path) : fs::path();
+	}
+
+	inline bool StartNewInstance()
+	{
+		fs::path exePath = GetExecutablePath();
+
 		SetEnvironmentVariableW(RESTART_ENV_VAR, std::to_wstring(GetCurrentProcessId()).c_str());
-		SetEnvironmentVariableW(PATCH_ENV_VAR, applyPatch ? L"1" : NULL);
 
 		std::wstring commandLine = GetCommandLineW();
 		STARTUPINFOW si = { sizeof(si) };
 		PROCESS_INFORMATION pi = {};
 
-		if (!CreateProcessW(exePath.wstring().c_str(), commandLine.data(), NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi))
+		// Ultimate ASI Loader changes the current folder while it loads the plugins
+		if (!CreateProcessW(exePath.wstring().c_str(), commandLine.data(), NULL, NULL, FALSE, 0, NULL, g_State.isUALPresent ? exePath.parent_path().wstring().c_str() : NULL, &si, &pi))
 		{
 			DWORD err = GetLastError();
 			SetEnvironmentVariableW(RESTART_ENV_VAR, NULL);
-			SetEnvironmentVariableW(PATCH_ENV_VAR, NULL);
 			SetLastError(err);
 			return false;
 		}
 
 		CloseHandle(pi.hThread);
 		CloseHandle(pi.hProcess);
-		return true;
-	}
-
-	inline bool IsPatchRequested()
-	{
-		if (GetEnvironmentVariableW(PATCH_ENV_VAR, NULL, 0) == 0)
-			return false;
-
-		SetEnvironmentVariableW(PATCH_ENV_VAR, NULL);
 		return true;
 	}
 
@@ -648,7 +654,7 @@ namespace LAAPatcher
 	{
 		return "Your game executable is missing the 4GB/LAA patch. "
 			"This allows the game to use 4GB of memory instead of 2GB, which prevents crashes when loading levels.\n\n"
-			"EchoPatch will patch " + PathToString(exeName) + (patchExpansions ? " (and the expansions, if installed)" : "") + " and create a backup.\n\n"
+			"EchoPatch will " + std::string(HasSteamStub(GetModuleHandleA(NULL)) ? "remove the Steam DRM and " : "") + "patch " + PathToString(exeName) + (patchExpansions ? " (and the expansions, if installed)" : "") + ". The original is kept as a .bak file.\n\n"
 			"Apply patch and restart the game?";
 	}
 
@@ -657,6 +663,15 @@ namespace LAAPatcher
 	{
 		MEMORYSTATUSEX status = { sizeof(status) };
 		return GlobalMemoryStatusEx(&status) && status.ullTotalVirtual > 0x80000000;
+	}
+
+	inline bool IsPatchNeeded()
+	{
+		uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleA(NULL));
+		const IMAGE_NT_HEADERS* nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
+
+		// A 32 bit Windows stays at 2GB with the flag
+		return !HasLargeAddressSpace() && !(nt->FileHeader.Characteristics & IMAGE_FILE_LARGE_ADDRESS_AWARE);
 	}
 
 	inline void PatchExpansion(const fs::path& exePath)
@@ -671,14 +686,14 @@ namespace LAAPatcher
 		if (!ReadFile(exePath, buffer))
 		{
 			sprintf_s(error, "Could not read executable file.\nPath: %s", PathToString(exePath).c_str());
-			ShowError(error);
+			SetError(error);
 			return;
 		}
 
 		PEFile pe(buffer);
 		if (!pe.Validate(error, sizeof(error)))
 		{
-			ShowError(PathToString(exePath.filename()) + ": " + error);
+			SetError(PathToString(exePath.filename()) + ": " + error);
 			return;
 		}
 
@@ -695,43 +710,34 @@ namespace LAAPatcher
 	inline PatchResult PerformLAAPatch(HMODULE hModule, bool showConfirmation, bool patchExpansions)
 	{
 		char error[512];
+		lastError.clear();
 
 		if (!hModule)
 		{
-			ShowError("PerformLAAPatch called with NULL module handle.");
+			SetError("PerformLAAPatch called with NULL module handle.");
 			return PatchResult::Failed;
 		}
 
-		bool hasSteamStub = HasSteamStub(hModule);
 		bool isSteamStubBroken = IsSteamStubBroken(hModule);
 
 		// Nothing to gain from the patch when the game can already use 4GB of memory
 		if (HasLargeAddressSpace() && !isSteamStubBroken)
-			return PatchResult::Patched;
+			return PatchResult::NotNeeded;
 
-		wchar_t modulePathRaw[MAX_PATH];
-		DWORD pathLen = GetModuleFileNameW(hModule, modulePathRaw, MAX_PATH);
-		if (pathLen == 0)
+		fs::path exePath = GetExecutablePath();
+		if (exePath.empty())
 		{
-			sprintf_s(error, "GetModuleFileNameW failed. Error: %d", GetLastError());
-			ShowError(error);
+			SetError("The path of the game folder is too long.");
 			return PatchResult::Failed;
 		}
 
-		if (pathLen >= MAX_PATH)
-		{
-			ShowError("Module path exceeds MAX_PATH. Path may be truncated.");
-			return PatchResult::Failed;
-		}
-
-		fs::path exePath = modulePathRaw;
 		fs::path exeName = exePath.filename();
 
 		std::error_code ec;
 		if (!fs::exists(exePath, ec))
 		{
 			sprintf_s(error, "Executable path does not exist: %s", PathToString(exePath).c_str());
-			ShowError(error);
+			SetError(error);
 			return PatchResult::Failed;
 		}
 
@@ -739,14 +745,14 @@ namespace LAAPatcher
 		if (!ReadFile(exePath, buffer))
 		{
 			sprintf_s(error, "Could not read executable file.\nPath: %s\nError: %d", PathToString(exePath).c_str(), GetLastError());
-			ShowError(error);
+			SetError(error);
 			return PatchResult::Failed;
 		}
 
 		if (buffer.empty())
 		{
 			sprintf_s(error, "Executable file is empty.\nPath: %s", PathToString(exePath).c_str());
-			ShowError(error);
+			SetError(error);
 			return PatchResult::Failed;
 		}
 
@@ -757,7 +763,7 @@ namespace LAAPatcher
 			if (spaceInfo.available < requiredSpace)
 			{
 				sprintf_s(error, "Not enough disk space to create backup and patched files.\n\nRequired: %llu MB\nAvailable: %llu MB", (requiredSpace / (1024 * 1024)) + 1, spaceInfo.available / (1024 * 1024));
-				ShowError(error);
+				SetError(error);
 				return PatchResult::Failed;
 			}
 		}
@@ -765,12 +771,15 @@ namespace LAAPatcher
 		PEFile pe(buffer);
 		if (!pe.Validate(error, sizeof(error)))
 		{
-			ShowError(error);
+			SetError(error);
 			return PatchResult::Failed;
 		}
 
+		// The file can already be patched while the game still runs from the original
+		bool hasSteamStub = pe.FindSection(".bind") != nullptr;
+
 		if (pe.IsLAAEnabled() && !hasSteamStub)
-			return PatchResult::Patched;
+			return PatchResult::NotNeeded;
 
 		pe.EnableLAA();
 		pe.ClearChecksum();
@@ -778,28 +787,26 @@ namespace LAAPatcher
 		// Check that the Steam DRM can be removed before asking anything
 		if (hasSteamStub && !RemoveSteamStub(pe))
 		{
-			ShowError("LAA Patch failed: The Steam DRM could not be removed.\n\n"
-				"This may indicate a different game version or a modified executable.\n\n"
-				"You can disable this check by setting CheckLAAPatch=0 in EchoPatch.ini");
+			SetError("LAA Patch failed: The Steam DRM could not be removed.\n\n"
+				"This may indicate a different game version or a modified executable.");
 			return PatchResult::Failed;
 		}
 
 		if (showConfirmation)
 		{
 			const char* title = "4GB/Large Address Aware patch missing!";
-			std::string msg = GetPatchQuestion(exeName, patchExpansions) + "\n\n"
-				"(Selecting No disables this check, it can be enabled again by setting CheckLAAPatch=1 in the [Fixes] section of EchoPatch.ini)";
+			std::string msg = GetPatchQuestion(exeName, patchExpansions) + "\n\n" + DISABLE_HINT;
 
 			if (isSteamStubBroken)
 			{
 				title = "The game cannot start!";
 				msg = "The game cannot start because the Steam DRM does not support its executable being relocated by Windows (Mandatory ASLR).\n\n"
-					"EchoPatch will remove the Steam DRM from " + PathToString(exeName) + ", apply the 4GB/LAA patch" + (patchExpansions ? " (also to the expansions, if installed)" : "") + " and create a backup.\n\n"
+					"EchoPatch will remove the Steam DRM from " + PathToString(exeName) + ", apply the 4GB/LAA patch" + (patchExpansions ? " (also to the expansions, if installed)" : "") + ". The original is kept as a .bak file.\n\n"
 					"Apply patch and restart the game?\n\n"
 					"(Selecting No closes the game, the other solution is to turn off \"Force randomization for images (Mandatory ASLR)\" for " + PathToString(exeName) + " in the Windows exploit protection settings)";
 			}
 
-			if (MessageBoxA(NULL, msg.c_str(), title, MB_YESNO | MB_ICONEXCLAMATION) != IDYES)
+			if (ShowMessage(msg, title, MB_YESNO | MB_ICONEXCLAMATION) != IDYES)
 				return PatchResult::Declined;
 		}
 
@@ -810,15 +817,13 @@ namespace LAAPatcher
 		{
 			PatchExpansion(exePath.parent_path() / "FEARXP" / "FEARXP.exe");
 			PatchExpansion(exePath.parent_path() / "FEARXP2" / "FEARXP2.exe");
+
+			if (!lastError.empty())
+			{
+				lastError = PathToString(exeName) + " was patched, but not every expansion.\n\n" + lastError;
+			}
 		}
 
-		if (StartNewInstance(exePath))
-		{
-			ExitProcess(0);
-		}
-
-		sprintf_s(error, "Patching completed successfully, but failed to restart the application.\nError: %d\n\nPlease restart the game manually.", GetLastError());
-		MessageBoxA(NULL, error, "EchoPatch - LAAPatcher Warning", MB_ICONWARNING);
 		return PatchResult::Patched;
 	}
 }

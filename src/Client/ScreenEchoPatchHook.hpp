@@ -507,7 +507,7 @@ namespace ScreenEchoPatchHook
         }
 
         // Only if the game can't use 4GB of memory yet
-        if (screenIndex == CUSTOM_SCREEN_MEMORY && !LAAPatcher::HasLargeAddressSpace())
+        if (screenIndex == CUSTOM_SCREEN_MEMORY && LAAPatcher::IsPatchNeeded())
         {
             thisPtr[SCREEN_DEFAULT_POS_X_INDEX] = screenLeft;
             thisPtr[SCREEN_DEFAULT_POS_Y_INDEX] = frameBottom + thisPtr[SCREEN_ITEM_SPACING_INDEX];
@@ -704,13 +704,10 @@ namespace ScreenEchoPatchHook
         return false;
     }
 
-    static void RestartGame(bool applyLAAPatch)
+    static void RestartGame()
     {
-        wchar_t exePath[MAX_PATH];
-        DWORD length = GetModuleFileNameW(NULL, exePath, MAX_PATH);
-
         // Not closed normally, the game doesn't expect it in the middle of a frame
-        if (length > 0 && length < MAX_PATH && LAAPatcher::StartNewInstance(exePath, applyLAAPatch))
+        if (LAAPatcher::StartNewInstance())
         {
             // The next instance waits for this one to end
             if (EnableDX12)
@@ -728,27 +725,8 @@ namespace ScreenEchoPatchHook
     {
         if (bReturn)
         {
-            RestartGame(false);
+            RestartGame();
         }
-    }
-
-    static void __cdecl LAAPatchConfirm_Callback(bool bReturn, void*, void*)
-    {
-        if (bReturn)
-        {
-            RestartGame(true);
-        }
-    }
-
-    // Same question as at startup, the patch is applied by the next instance
-    static void ShowLAAPatchConfirm()
-    {
-        wchar_t exePath[MAX_PATH];
-        if (GetModuleFileNameW(NULL, exePath, MAX_PATH) == 0)
-            return;
-
-        std::string question = LAAPatcher::GetPatchQuestion(fs::path(exePath).filename(), g_State.CurrentFEARGame == FEAR);
-        ShowMessageBox(std::wstring(question.begin(), question.end()).c_str(), &LAAPatchConfirm_Callback);
     }
 
     // Returns true if the renderer must be restarted
@@ -802,6 +780,41 @@ namespace ScreenEchoPatchHook
         return isRestartRenderNeeded;
     }
 
+    static void __cdecl LAAPatchConfirm_Callback(bool bReturn, void*, void* pUserData)
+    {
+        if (!bReturn)
+            return;
+
+        LAAPatcher::PatchResult result = LAAPatcher::PerformLAAPatch(GetModuleHandleA(NULL), false, g_State.CurrentFEARGame == FEAR);
+        std::wstring error(LAAPatcher::lastError.begin(), LAAPatcher::lastError.end());
+
+        if (result == LAAPatcher::PatchResult::Failed)
+        {
+            ShowMessageBox(error.c_str());
+            return;
+        }
+
+        // An expansion could not be patched, shown first as a second box is ignored
+        if (!error.empty())
+        {
+            ShowMessageBox((error + L"\n\nRestart the game now?").c_str(), &RestartConfirm_Callback, nullptr, false);
+        }
+
+        // The page is still open, its changes are only saved when it closes
+        ApplySettings(static_cast<int*>(pUserData));
+
+        if (error.empty())
+        {
+            RestartGame();
+        }
+    }
+
+    static void ShowLAAPatchConfirm(int* screen)
+    {
+        std::string question = LAAPatcher::GetPatchQuestion(LAAPatcher::GetExecutablePath().filename(), g_State.CurrentFEARGame == FEAR) + " Unsaved progress will be lost.";
+        ShowMessageBox(std::wstring(question.begin(), question.end()).c_str(), &LAAPatchConfirm_Callback, screen, false);
+    }
+
     // =========================================================================
     // Logic & Hooks
     // =========================================================================
@@ -820,7 +833,7 @@ namespace ScreenEchoPatchHook
                 return 1;
 
             case CMD_APPLY_LAA_PATCH:
-                ShowLAAPatchConfirm();
+                ShowLAAPatchConfirm(thisPtr);
                 return 1;
 
             case CMD_REQUIRED_SETTING_CHANGED:

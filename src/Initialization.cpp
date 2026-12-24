@@ -293,16 +293,39 @@ static void ApplyLAAPatch()
     // The game can't start with a broken Steam DRM, its removal is offered even when the check is disabled
     bool isSteamStubBroken = LAAPatcher::IsSteamStubBroken(GetModuleHandleA(NULL));
 
-    // Already confirmed in the EchoPatch menu
-    if (LAAPatcher::IsPatchRequested())
-    {
-        CheckLAAPatch = 2;
-    }
-
     if (!CheckLAAPatch && !isSteamStubBroken) return;
 
     // The expansions are patched together with FEAR.exe
     LAAPatcher::PatchResult result = LAAPatcher::PerformLAAPatch(GetModuleHandleA(NULL), CheckLAAPatch != 2, CheckLAAPatch && g_State.CurrentFEARGame == FEAR);
+
+    if (result == LAAPatcher::PatchResult::Patched)
+    {
+        // An expansion could not be patched
+        if (!LAAPatcher::lastError.empty())
+        {
+            LAAPatcher::ShowMessage(LAAPatcher::lastError, "EchoPatch - LAAPatcher Warning", MB_ICONWARNING);
+        }
+
+        if (LAAPatcher::StartNewInstance())
+        {
+            ExitProcess(0);
+        }
+
+        std::string message = "The patch was applied, but the game could not be restarted.\n\nError: " + std::to_string(GetLastError()) + "\n\nPlease restart the game manually. If it doesn't start anymore, restore the original from the .bak file in the game folder.";
+        LAAPatcher::ShowMessage(message, "EchoPatch - LAAPatcher Warning", MB_ICONWARNING);
+    }
+
+    if (result == LAAPatcher::PatchResult::Failed)
+    {
+        if (isSteamStubBroken)
+        {
+            LAAPatcher::ShowMessage(LAAPatcher::lastError + "\n\nThe game also starts if \"Force randomization for images (Mandatory ASLR)\" is turned off for its executable in the Windows exploit protection settings.", "The game cannot start!", MB_ICONERROR);
+        }
+        else if (LAAPatcher::ShowMessage(LAAPatcher::lastError + "\n\nTry again at the next start?\n\n" + LAAPatcher::DISABLE_HINT, "EchoPatch - LAAPatcher Error", MB_YESNO | MB_ICONERROR) != IDYES)
+        {
+            result = LAAPatcher::PatchResult::Declined;
+        }
+    }
 
     // The game was not restarted, close it instead of letting the Steam DRM crash
     if (isSteamStubBroken)
@@ -314,7 +337,11 @@ static void ApplyLAAPatch()
     {
         // Don't ask again
         IniHelper::iniReader["Fixes"]["CheckLAAPatch"] = "0";
-        IniHelper::Save();
+
+        if (!IniHelper::Save())
+        {
+            LAAPatcher::ShowMessage("EchoPatch.ini could not be saved, the check stays enabled.\n\nSet CheckLAAPatch=0 in the [Fixes] section to disable it.", "EchoPatch - LAAPatcher Warning", MB_ICONWARNING);
+        }
     }
 }
 

@@ -139,6 +139,8 @@ bool OnProcessAttach(HMODULE hModule)
             return false;
     }
 
+    g_State.isUALPresent = SystemHelper::IsUALPresent();
+
     // The Steam DRM runs right after this and is removed by the LAA patch, it can't start if Windows relocated the executable
     if (LAAPatcher::HasSteamStub(GetModuleHandleA(NULL)))
     {
@@ -146,8 +148,6 @@ bool OnProcessAttach(HMODULE hModule)
         CheckLAAPatch = IniHelper::ReadInteger("Fixes", "CheckLAAPatch", 1);
         ApplyLAAPatch();
     }
-
-    g_State.isUALPresent = SystemHelper::IsUALPresent();
 
     // Skip wrapper initialization when loaded as .asi
     if (!g_State.isUALPresent)

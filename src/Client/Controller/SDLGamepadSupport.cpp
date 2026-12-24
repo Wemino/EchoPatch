@@ -991,7 +991,7 @@ static constexpr MenuString MenuStrings[] =
 	{ "IDS_HELP_LETTERBOX", L"Black bars during cutscenes." },
 	{ "IDS_HELP_SENSITIVITY_MULTIPLIER", L"Multiplies the mouse sensitivity of the game." },
 	{ "IDS_HELP_REDUCE_TEXTURE_MEMORY", L"Experimental and potentially unstable. Keeps textures in video memory only. Requires a restart." },
-	{ "IDS_HELP_4GB_PATCH", L"Lets the game use 4GB of memory instead of 2GB." },
+	{ "IDS_HELP_4GB_PATCH", L"Lets the game use 4GB of memory instead of 2GB. Requires a restart." },
 	{ "IDS_HELP_INFINITE_FLASHLIGHT", L"The flashlight never runs out of battery. Requires a restart." },
 	{ "IDS_HELP_CUSTOM_WEAPON_CAPACITY", L"Lets Weapon Capacity change how many weapons can be carried. Requires a restart." },
 	{ "IDS_HELP_WEAPON_CAPACITY", L"How many weapons can be carried. Lowering it needs a new save from a new game. Requires a restart." },
