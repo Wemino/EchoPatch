@@ -389,6 +389,11 @@ namespace DX12
         "    o.d0 = saturate(o.d0);\n"
         "    o.d1 = saturate(o.d1);\n"
         "    o.eye = o.pos;\n"
+        // D3D12 pixel centers are half a pixel further than in D3D9
+        // Moving the viewport instead leaves samples of the first row and column empty
+        "    precise float4 pos = o.pos;\n"
+        "    pos.xy += float2(ff_viewport.z, -ff_viewport.w) * pos.w;\n"
+        "    o.pos = pos;\n"
         "}\n"
         // D3D9 runs the alpha test and table fog after the pixel shader
         "float4 d3d9_finish_pixel(float4 color, INTERSTAGE i)\n"

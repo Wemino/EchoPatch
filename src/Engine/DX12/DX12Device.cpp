@@ -1396,6 +1396,7 @@ namespace DX12
 
         m_isLost = false;
         SetDefaultState();
+        g_Core->PrepareSampleCount(backBuffer->image->samples, m_autoDepthStencil ? m_autoDepthStencil->image->format->dsv : DXGI_FORMAT_UNKNOWN);
         *parameters = presentParameters;
         return D3D_OK;
     }
@@ -2417,15 +2418,16 @@ namespace DX12
     {
         if (!matrix || (UINT)type >= 512) return D3DERR_INVALIDCALL;
 
-        if (!recording && memcmp(&state.transforms[type], matrix, sizeof(*matrix)) != 0)
-        {
-            m_drawStateDirty = true;
-        }
-
-        Target().transforms[type] = *matrix;
         if (recording)
         {
-            recording->mask.transforms.set(type);
+            recording->transforms.push_back({ type, *matrix });
+            return D3D_OK;
+        }
+
+        if (memcmp(&transforms[type], matrix, sizeof(*matrix)) != 0)
+        {
+            transforms[type] = *matrix;
+            m_drawStateDirty = true;
         }
 
         return D3D_OK;
@@ -2435,7 +2437,7 @@ namespace DX12
     {
         if (!matrix || (UINT)type >= 512) return D3DERR_INVALIDCALL;
 
-        *matrix = state.transforms[type];
+        *matrix = transforms[type];
         return D3D_OK;
     }
 
@@ -2443,7 +2445,7 @@ namespace DX12
     {
         if (!matrix || (UINT)type >= 512) return D3DERR_INVALIDCALL;
 
-        D3DMATRIX result = MultiplyMatrix(*matrix, state.transforms[type]);
+        D3DMATRIX result = MultiplyMatrix(*matrix, transforms[type]);
         return SetTransform(type, &result);
     }
 
@@ -3249,7 +3251,7 @@ namespace DX12
             ss[D3DSAMP_MAXANISOTROPY] = 1;
         }
 
-        for (D3DMATRIX& matrix : state.transforms)
+        for (D3DMATRIX& matrix : transforms)
         {
             IdentityMatrix(matrix);
         }
@@ -3498,7 +3500,7 @@ namespace DX12
 
         if (!state.vertexShader && !declaration->isPretransformed)
         {
-            D3DMATRIX matrix = MultiplyMatrix(MultiplyMatrix(state.transforms[D3DTS_WORLDMATRIX(0)], state.transforms[D3DTS_VIEW]), state.transforms[D3DTS_PROJECTION]);
+            D3DMATRIX matrix = MultiplyMatrix(MultiplyMatrix(transforms[D3DTS_WORLDMATRIX(0)], transforms[D3DTS_VIEW]), transforms[D3DTS_PROJECTION]);
             for (int row = 0; row < 4; row++)
             {
                 for (int column = 0; column < 4; column++)
@@ -4210,10 +4212,8 @@ namespace DX12
             m_bound.depth = depthView;
         }
 
-        // D3D12 pixel centers are half a pixel further than in D3D9
-        // The viewport moves half a pixel right and down to match
         const D3DVIEWPORT9& viewport = state.viewport;
-        D3D12_VIEWPORT area = { viewport.X + 0.5f, viewport.Y + 0.5f, (float)viewport.Width, (float)viewport.Height, viewport.MinZ, viewport.MaxZ };
+        D3D12_VIEWPORT area = { (float)viewport.X, (float)viewport.Y, (float)viewport.Width, (float)viewport.Height, viewport.MinZ, viewport.MaxZ };
         if (memcmp(&m_bound.viewport, &area, sizeof(area)) != 0)
         {
             list->RSSetViewports(1, &area);

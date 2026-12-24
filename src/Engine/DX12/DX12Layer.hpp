@@ -346,6 +346,7 @@ namespace DX12
         UINT RegisterInputLayout(const std::vector<D3D12_INPUT_ELEMENT_DESC>& elements, const std::vector<std::string>& names, const std::string& key);
         UINT RegisterLayoutFromKey(const std::string& key);
         ID3D12PipelineState* GetPipeline(const PipelineKey& key);
+        void PrepareSampleCount(UINT samples, DXGI_FORMAT depthFormat);
         UINT FixedFunctionPixelShader(UINT features) const { return m_ffPixelShaders[features % PixelFeatureCount]; }
         UINT ResolvePixelShader() const { return m_resolvePixelShader; }
         UINT ScalePixelShader(bool gamma) const { return m_scalePixelShader[gamma]; }
@@ -503,12 +504,14 @@ namespace DX12
         void LoadPipelineLibrary(bool isUsable);
         void RecordPipeline(const PipelineKey& key);
         static DWORD WINAPI PreparePipelines(LPVOID parameter);
+        void PreparePipeline(const PreparedPipeline& prepared);
         std::vector<UINT64> m_shaderHashes;
         std::unordered_map<UINT64, UINT> m_shaderIds;
         std::vector<std::string> m_layoutKeys;
         std::vector<PreparedPipeline> m_prepared;
         std::atomic<size_t> m_nextPrepared = 0;
-        std::unordered_set<UINT64> m_recordedShaders, m_recordedLayouts, m_recordedPipelines;
+        std::unordered_set<UINT64> m_recordedShaders, m_recordedLayouts;
+        std::unordered_map<UINT64, PipelineKey> m_recordedPipelines;
         FILE* m_pipelineFile = nullptr;
         ID3D12PipelineLibrary* m_pipelineLibrary = nullptr;
         ID3D12PipelineLibrary1* m_pipelineLibrary1 = nullptr;
@@ -935,7 +938,6 @@ namespace DX12
         BOOL psConstantsB[16];
         D3DVIEWPORT9 viewport;
         RECT scissor;
-        D3DMATRIX transforms[512];
         float clipPlanes[MaxClipPlanes][4];
         D3DMATERIAL9 material;
     };
@@ -950,7 +952,6 @@ namespace DX12
         std::bitset<MaxPSConstants> psConstants;
         std::bitset<16> vsConstantsI, psConstantsI, vsConstantsB, psConstantsB;
         std::bitset<MaxStreams> streams;
-        std::bitset<512> transforms;
         std::bitset<MaxClipPlanes> clipPlanes;
         bool vertexShader = false, pixelShader = false, declaration = false, indices = false;
         bool viewport = false, scissor = false, material = false;
@@ -970,12 +971,13 @@ namespace DX12
 
         DeviceState state;
         StateMask mask;
+        std::vector<std::pair<D3DTRANSFORMSTATETYPE, D3DMATRIX>> transforms;
 
     private:
         // Made from the mask at the first Capture or Apply, D3DX uses hundreds of small state blocks per frame
         struct Contents
         {
-            std::vector<UINT16> renderStates, samplerStates, stageStates, transforms;
+            std::vector<UINT16> renderStates, samplerStates, stageStates;
 
             // First register and count
             std::vector<std::pair<UINT16, UINT16>> vsConstants, psConstants;
@@ -1131,6 +1133,7 @@ namespace DX12
         HRESULT STDMETHODCALLTYPE CreateQuery(D3DQUERYTYPE type, IDirect3DQuery9** query) override;
 
         DeviceState state;
+        D3DMATRIX transforms[512] = {};
         StateBlock9* recording = nullptr;
         D3DPRESENT_PARAMETERS presentParameters = {};
         Surface9* backBuffer = nullptr;

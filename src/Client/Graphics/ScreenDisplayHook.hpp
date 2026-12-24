@@ -173,6 +173,9 @@ namespace ScreenDisplayHook
         // The interface keeps the screen size of the previous mode, borderless fullscreen renders at the screen size
         InterfaceMgrScreenDimsChanged(MemoryHelper::ReadMemory<int>(InterfaceMgr_Addr));
 
+        // The display keeps the refresh rate of the fullscreen mode until the device is reset
+        UpdateFpsLimiter();
+
         // The game clips the cursor to the window in fullscreen and never releases the clip
         if (g_State.isWindowed)
         {

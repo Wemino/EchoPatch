@@ -96,6 +96,7 @@ namespace DX12
 
     static std::string s_sessionAdapter;
     static UINT s_sessionFailures = 0;
+    static bool s_wasLastSessionFailed = false;
     static bool s_isSessionWritten = false;
     static Device9* s_sessionDevice = nullptr;
     static bool s_isSessionFailed = false;
@@ -123,6 +124,7 @@ namespace DX12
         if (isRead)
         {
             state = name;
+            s_wasLastSessionFailed = state == "failed";
             adapter = TrimLine(line + consumed);
             reason = fgets(line, sizeof(line), file) ? TrimLine(line) : "";
         }
@@ -169,12 +171,12 @@ namespace DX12
         std::lock_guard<std::mutex> lock(s_sessionMutex);
         if (s_isSessionFailed) return;
 
-        if (strcmp(state, "ok") == 0 || strcmp(state, "running") == 0)
+        if (strcmp(state, "running") != 0 || !s_wasLastSessionFailed)
         {
             s_sessionFailures = 0;
         }
 
-        WriteSession(state, s_sessionFailures, "");
+        WriteSession(state, 0, "");
     }
 
     void EndSession()
@@ -1626,7 +1628,7 @@ namespace DX12
     static constexpr uint32_t ShaderCacheMagic = 0x58445045;
     static constexpr uint32_t ShaderCacheVersion = 4;
     static constexpr uint32_t PipelineCacheMagic = 0x4C504545;
-    static constexpr uint32_t PipelineCacheVersion = 5;
+    static constexpr uint32_t PipelineCacheVersion = 6;
 
     static UINT64 HashBytes(const void* data, size_t size)
     {
@@ -2271,7 +2273,7 @@ namespace DX12
         if (!m_pipelineFile) return;
 
         UINT64 name = PipelineName(key);
-        if (!m_recordedPipelines.insert(name).second) return;
+        if (!m_recordedPipelines.emplace(name, key).second) return;
 
         auto recordShader = [this](UINT id)
         {
@@ -2443,7 +2445,7 @@ namespace DX12
                     key.psId = ps->second;
                     key.layoutId = layout->second;
                     UINT64 name = PipelineName(key);
-                    if (!m_recordedPipelines.insert(name).second) continue;
+                    if (!m_recordedPipelines.emplace(name, key).second) continue;
 
                     const InputLayout* inputLayout = key.layoutId ? m_inputLayouts[key.layoutId].get() : nullptr;
                     m_prepared.push_back({ key, GetShaderBlob(key.vsId), GetShaderBlob(key.psId), inputLayout, name });
@@ -2490,25 +2492,54 @@ namespace DX12
         Core* core = static_cast<Core*>(parameter);
         for (size_t i = core->m_nextPrepared++; i < core->m_prepared.size(); i = core->m_nextPrepared++)
         {
-            if (core->isDeviceRemoved) break;
-
-            const PreparedPipeline& prepared = core->m_prepared[i];
-
-            {
-                std::lock_guard<std::mutex> lock(core->m_pipelineMutex);
-                if (core->m_pipelines.count(prepared.key) || !core->m_buildingPipelines.insert(prepared.key).second) continue;
-            }
-
-            HRESULT result = S_OK;
-            ID3D12PipelineState* pipeline = core->BuildPipeline(prepared.key, prepared.vs, prepared.ps, prepared.layout, prepared.name, result);
-
-            std::lock_guard<std::mutex> lock(core->m_pipelineMutex);
-            core->m_buildingPipelines.erase(prepared.key);
-            core->m_pipelineBuilt.notify_all();
-            if (pipeline && !core->m_pipelines.emplace(prepared.key, pipeline).second) pipeline->Release();
+            core->PreparePipeline(core->m_prepared[i]);
         }
 
         return 0;
+    }
+
+    void Core::PreparePipeline(const PreparedPipeline& prepared)
+    {
+        if (isDeviceRemoved) return;
+
+        {
+            std::lock_guard<std::mutex> lock(m_pipelineMutex);
+            if (m_pipelines.count(prepared.key) || !m_buildingPipelines.insert(prepared.key).second) return;
+        }
+
+        HRESULT result = S_OK;
+        ID3D12PipelineState* pipeline = BuildPipeline(prepared.key, prepared.vs, prepared.ps, prepared.layout, prepared.name, result);
+
+        std::lock_guard<std::mutex> lock(m_pipelineMutex);
+        m_buildingPipelines.erase(prepared.key);
+        m_pipelineBuilt.notify_all();
+        if (pipeline && !m_pipelines.emplace(prepared.key, pipeline).second) pipeline->Release();
+    }
+
+    // A pipeline only fits targets with its own number of samples
+    void Core::PrepareSampleCount(UINT samples, DXGI_FORMAT depthFormat)
+    {
+        std::vector<PipelineKey> keys;
+        for (const auto& [name, recordedKey] : m_recordedPipelines)
+        {
+            if (recordedKey.renderTargetFormats[0] != DXGI_FORMAT_B8G8R8A8_UNORM || (recordedKey.depthFormat && recordedKey.depthFormat != depthFormat)) continue;
+
+            PipelineKey key = recordedKey;
+            key.sampleCount = (UINT8)samples;
+            if (!m_recordedPipelines.count(PipelineName(key)))
+            {
+                keys.push_back(key);
+            }
+        }
+
+        for (const PipelineKey& key : keys)
+        {
+            RecordPipeline(key);
+
+            const InputLayout* layout = key.layoutId ? m_inputLayouts[key.layoutId].get() : nullptr;
+            PreparedPipeline prepared = { key, GetShaderBlob(key.vsId), GetShaderBlob(key.psId), layout, PipelineName(key) };
+            RunInBackground([this, prepared]() { PreparePipeline(prepared); }, true);
+        }
     }
 
     void Core::SavePipelineCache()

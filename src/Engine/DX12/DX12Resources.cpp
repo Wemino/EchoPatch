@@ -1698,10 +1698,15 @@ namespace DX12
         mask.vsConstantsB.set();
         mask.psConstantsB.set();
         mask.streams.set();
-        mask.transforms.set();
         mask.clipPlanes.set();
         mask.vertexShader = mask.pixelShader = mask.declaration = mask.indices = true;
         mask.viewport = mask.scissor = mask.material = true;
+
+        transforms.resize(512);
+        for (UINT i = 0; i < transforms.size(); i++)
+        {
+            transforms[i].first = (D3DTRANSFORMSTATETYPE)i;
+        }
     }
 
     void StateBlock9::SetType(D3DSTATEBLOCKTYPE type)
@@ -1829,7 +1834,6 @@ namespace DX12
         addIndices(mask.renderStates, contents.renderStates);
         addIndices(mask.samplerStates, contents.samplerStates);
         addIndices(mask.stageStates, contents.stageStates);
-        addIndices(mask.transforms, contents.transforms);
         addRanges(mask.vsConstants, contents.vsConstants);
         addRanges(mask.psConstants, contents.psConstants);
         contents.textures = (UINT)mask.textures.to_ulong();
@@ -1891,9 +1895,9 @@ namespace DX12
             state.streams[i].frequency = deviceState.streams[i].frequency;
         }
 
-        for (UINT16 i : contents.transforms)
+        for (auto& [type, matrix] : transforms)
         {
-            state.transforms[i] = deviceState.transforms[i];
+            matrix = m_device->transforms[type];
         }
 
         for (UINT i = 0; i < MaxClipPlanes; i++)
@@ -1966,9 +1970,9 @@ namespace DX12
             device->SetStreamSourceFreq(i, state.streams[i].frequency);
         }
 
-        for (UINT16 i : contents.transforms)
+        for (const auto& [type, matrix] : transforms)
         {
-            device->SetTransform((D3DTRANSFORMSTATETYPE)i, &state.transforms[i]);
+            device->SetTransform(type, &matrix);
         }
 
         for (UINT i = 0; i < MaxClipPlanes; i++)
