@@ -17,6 +17,7 @@ void ApplyServerPatch()
     ApplyAIFixesServerPatch();
     ApplyWeaponFixesServerPatch();
     ApplySoundFixesServerPatch();
+    ApplyCrashFixesServerPatch();
     ApplyControllerServerPatch();
     ApplyConsoleDebugLinesServerPatch();
     HookHelper::EndBatch();

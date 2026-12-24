@@ -724,6 +724,35 @@ static void ApplySoundFixesClientPatch()
     MemoryHelper::MakeJMP(addr_CollisionActorHandleCollision, reinterpret_cast<uintptr_t>(&CollisionActorHandleCollision_Hook));
 }
 
+static void ApplyCrashFixesClientPatch()
+{
+	if (!CrashFixes) return;
+
+	if (g_State.CurrentFEARGame == FEARMP) return;
+
+	DWORD addr_HandleSaveGameMsgAbort = ScanModuleSignature(g_State.GameClient, "84 DB 5B 75 62 84 C0 74 16 8B 0D", "HandleSaveGameMsgAbort");
+	DWORD addr_LoadStringByID = ScanModuleSignature(g_State.GameClient, "8B 0D ?? ?? ?? ?? 85 C9 74 27 8B 15 ?? ?? ?? ?? 85 D2 74 1D 8B 44 24 04 85 C0 74 0F 80 38 00 74 0A 56 8B 31 50 52 FF 56 1C 5E C3", "LoadStringByID");
+
+	if (addr_HandleSaveGameMsgAbort != 0 && addr_LoadStringByID != 0)
+	{
+		LoadStringByID = reinterpret_cast<decltype(LoadStringByID)>(addr_LoadStringByID);
+		InterfaceMgrLoadFailed = reinterpret_cast<decltype(InterfaceMgrLoadFailed)>(MemoryHelper::ResolveRelativeAddress(addr_HandleSaveGameMsgAbort, 0x16));
+		MemoryHelper::MakeCALL(addr_HandleSaveGameMsgAbort + 0x15, reinterpret_cast<uintptr_t>(&InterfaceMgrLoadFailed_Hook));
+	}
+
+	// The switch only exists in Perseus Mandate
+	if (g_State.CurrentFEARGame == FEARXP2)
+	{
+		DWORD addr_GetRendererData = ScanModuleSignature(g_State.GameClient, "8D 95 E0 01 00 00 51 6A 01 52 E8 ?? ?? ?? ?? 8B 8D D8 01 00 00", "GetRendererData");
+
+		if (addr_GetRendererData != 0)
+		{
+			GetRendererData = reinterpret_cast<decltype(GetRendererData)>(MemoryHelper::ResolveRelativeAddress(addr_GetRendererData, 0xB));
+			MemoryHelper::MakeCALL(addr_GetRendererData + 0xA, reinterpret_cast<uintptr_t>(&GetRendererData_Hook));
+		}
+	}
+}
+
 static void ApplyFixCameraPitchSnapClientPatch()
 {
 	if (!FixCameraPitchSnap && CustomFOV == 0.0f && !EchoPatchMenu) return;
@@ -982,7 +1011,7 @@ static void ApplyConsoleDebugToolsClientPatch()
 
 static void ApplyClientFXHook()
 {
-	if (!HighFPSFixes && !SDLGamepadSupport && !FixTranslucentRendering && !FixZFighting && !SavePersistentWorldState && !EffectFixes) return;
+	if (!HighFPSFixes && !SDLGamepadSupport && !FixTranslucentRendering && !FixZFighting && !SavePersistentWorldState && !EffectFixes && !CrashFixes) return;
 
     DWORD addr = ScanModuleSignature(g_State.GameClient, "83 EC 20 56 57 8B F1 E8 ?? ?? ?? ?? 8A 44 24 30", "LoadFxDll");
 
@@ -1147,6 +1176,7 @@ void ApplyClientPatch()
 	ApplyKeyboardInputLanguageClientCheck();
 	ApplyWeaponFixesClientPatch();
 	ApplySoundFixesClientPatch();
+	ApplyCrashFixesClientPatch();
 	ApplyFixCameraPitchSnapClientPatch();
 	ApplyCustomFOVClientPatch();
 	ApplyUnifyWeaponCameraPositionClientPatch();

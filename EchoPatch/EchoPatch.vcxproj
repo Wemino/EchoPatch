@@ -149,6 +149,7 @@
     <ClInclude Include="..\src\Client\Extra\DisableHipFireAccuracyPenalty.cpp" />
     <ClInclude Include="..\src\Client\Extra\EnableCustomMaxWeaponCapacity.cpp" />
     <ClInclude Include="..\src\Client\Extra\MissionStatistics.cpp" />
+    <ClInclude Include="..\src\Client\Fixes\CrashFixes.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixKeyboardInputLanguage.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixWaterReflections.cpp" />
@@ -166,6 +167,7 @@
     <ClInclude Include="..\src\ClientFX\ClientFX.hpp" />
     <ClInclude Include="..\src\ClientFX\ClientFXPatch.cpp" />
     <ClInclude Include="..\src\ClientFX\Controller\Controller.cpp" />
+    <ClInclude Include="..\src\ClientFX\Fixes\CrashFixes.cpp" />
     <ClInclude Include="..\src\ClientFX\Fixes\EffectFixes.cpp" />
     <ClInclude Include="..\src\ClientFX\Fixes\FixTranslucentRenderingFX.cpp" />
     <ClInclude Include="..\src\ClientFX\Fixes\FixZFightingFX.cpp" />
@@ -194,6 +196,7 @@
     <ClInclude Include="..\src\Engine\Extra\DisablePunkBuster.cpp" />
     <ClInclude Include="..\src\Engine\Extra\SaveFolderRedirect.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\CacheShaderValidation.cpp" />
+    <ClInclude Include="..\src\Engine\Fixes\CrashFixes.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\DisableJoystick.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FastVRAMDetection.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixAspectRatioBlur.cpp" />
@@ -203,10 +206,7 @@
     <ClInclude Include="..\src\Engine\Fixes\FixTranslucentRendering.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixNvidiaShadowCorruption.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixRAMDetection.cpp" />
-    <ClInclude Include="..\src\Engine\Fixes\FixScriptedAnimationCrash.cpp" />
-    <ClInclude Include="..\src\Engine\Fixes\FixShaderMemory.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixSoundWindow.cpp" />
-    <ClInclude Include="..\src\Engine\Fixes\FixTextAtlasSize.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixZFighting.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\HardwareVertexProcessing.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixHardwareCursor.cpp" />
@@ -236,6 +236,7 @@
     <ClInclude Include="..\src\Server\Extra\EnableCustomMaxWeaponCapacity.cpp" />
     <ClInclude Include="..\src\Server\Extra\UncapDismemberment.cpp" />
     <ClInclude Include="..\src\Server\Fixes\AIFixes.cpp" />
+    <ClInclude Include="..\src\Server\Fixes\CrashFixes.cpp" />
     <ClInclude Include="..\src\Server\Fixes\FixDoorCollision.cpp" />
     <ClInclude Include="..\src\Server\Fixes\FixWaterReflections.cpp" />
     <ClInclude Include="..\src\Server\Fixes\HighFPSFixes.cpp" />

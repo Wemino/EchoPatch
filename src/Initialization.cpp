@@ -31,16 +31,14 @@ static void ReadConfig()
     EffectFixes = IniHelper::ReadInteger("Fixes", "EffectFixes", 1) == 1;
     AIFixes = IniHelper::ReadInteger("Fixes", "AIFixes", 1) == 1;
     SoundFixes = IniHelper::ReadInteger("Fixes", "SoundFixes", 1) == 1;
+    CrashFixes = IniHelper::ReadInteger("Fixes", "CrashFixes", 1) == 1;
     WindowedFixes = IniHelper::ReadInteger("Fixes", "WindowedFixes", 1) == 1;
     FixSoundWrapperLoading = IniHelper::ReadInteger("Fixes", "FixSoundWrapperLoading", 1) == 1;
     FixHWMixing = IniHelper::ReadInteger("Fixes", "FixHWMixing", 1) == 1;
     FixSoundWindow = IniHelper::ReadInteger("Fixes", "FixSoundWindow", 1) == 1;
     FixMissingMP3Codec = IniHelper::ReadInteger("Fixes", "FixMissingMP3Codec", 1) == 1;
-    FixScriptedAnimationCrash = IniHelper::ReadInteger("Fixes", "FixScriptedAnimationCrash", 1) == 1;
     FixTranslucentRendering = IniHelper::ReadInteger("Fixes", "FixTranslucentRendering", 1) == 1;
     FixZFighting = IniHelper::ReadInteger("Fixes", "FixZFighting", 1) == 1;
-    FixTextAtlasSize = IniHelper::ReadInteger("Fixes", "FixTextAtlasSize", 1) == 1;
-    FixShaderMemory = IniHelper::ReadInteger("Fixes", "FixShaderMemory", 1) == 1;
     FixWaterReflections = IniHelper::ReadInteger("Fixes", "FixWaterReflections", 1) == 1;
     FixDoorCollision = IniHelper::ReadInteger("Fixes", "FixDoorCollision", 1) == 1;
     KeepRendererOnFocusLoss = IniHelper::ReadInteger("Fixes", "KeepRendererOnFocusLoss", 1) == 1;
@@ -364,8 +362,6 @@ static void Init()
     ApplyFixNvidiaShadowCorruption();
     ApplyFixTranslucentRendering();
     ApplyFixZFighting();
-    ApplyFixTextAtlasSize();
-    ApplyFixShaderMemory();
     ApplyFixAspectRatioBlur();
     ApplyFastVRAMDetection();
     ApplyFixRAMDetection();
@@ -373,7 +369,7 @@ static void Init()
     ApplyFixSoundWindow();
     ApplyFixMissingMP3Codec();
     ApplySoundFixes();
-    ApplyFixScriptedAnimationCrash();
+    ApplyCrashFixes();
     ApplyFixWindow();
     ApplyWindowStylePerMode();
     ApplyKeepRendererOnFocusLoss();

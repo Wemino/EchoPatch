@@ -10,5 +10,6 @@ void ApplyClientFXPatch()
     ApplyFixTranslucentRenderingClientFXPatch();
     ApplyFixZFightingClientFXPatch();
     ApplyEffectFixesClientFXPatch();
+    ApplyCrashFixesClientFXPatch();
     HookHelper::EndBatch();
 }

@@ -110,6 +110,9 @@
     <ClInclude Include="..\src\Client\Extra\MissionStatistics.cpp">
       <Filter>Client\Extra</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Client\Fixes\CrashFixes.cpp">
+      <Filter>Client\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>
@@ -160,6 +163,9 @@
     </ClInclude>
     <ClInclude Include="..\src\ClientFX\Controller\Controller.cpp">
       <Filter>ClientFX\Controller</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\ClientFX\Fixes\CrashFixes.cpp">
+      <Filter>ClientFX\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\ClientFX\Fixes\EffectFixes.cpp">
       <Filter>ClientFX\Fixes</Filter>
@@ -245,6 +251,9 @@
     <ClInclude Include="..\src\Engine\Fixes\CacheShaderValidation.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\CrashFixes.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\DisableJoystick.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
@@ -272,16 +281,7 @@
     <ClInclude Include="..\src\Engine\Fixes\FixRAMDetection.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Engine\Fixes\FixScriptedAnimationCrash.cpp">
-      <Filter>Engine\Fixes</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Engine\Fixes\FixShaderMemory.cpp">
-      <Filter>Engine\Fixes</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixSoundWindow.cpp">
-      <Filter>Engine\Fixes</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Engine\Fixes\FixTextAtlasSize.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixZFighting.cpp">
@@ -363,6 +363,9 @@
       <Filter>Server\Extra</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Server\Fixes\AIFixes.cpp">
+      <Filter>Server\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Server\Fixes\CrashFixes.cpp">
       <Filter>Server\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Server\Fixes\FixDoorCollision.cpp">

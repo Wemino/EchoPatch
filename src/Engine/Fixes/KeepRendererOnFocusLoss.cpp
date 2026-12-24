@@ -48,6 +48,8 @@ static void RecoverLostDevice()
 
     if (*s_rendererActive)
     {
+        isRestorePending = false;
+
         if (hr != D3DERR_DEVICENOTRESET) return;
 
         // Same sequence as a focus change

@@ -55,6 +55,10 @@ void(__thiscall* HUDWeaponSelect)(int, bool) = nullptr;
 bool(__thiscall* CollisionResponseIsDone)(int) = nullptr;
 bool(__thiscall* CollisionResponseInit)(int, int, int, bool, int) = nullptr;
 
+// CrashFixes
+void(__thiscall* InterfaceMgrLoadFailed)(int, int, const wchar_t*, bool) = nullptr;
+void(__cdecl* GetRendererData)(int, bool, bool) = nullptr;
+
 // HighResolutionReflections
 bool(__thiscall* RenderTargetGroupFXCreateRenderTarget)(int, uint32_t) = nullptr;
 bool(__thiscall* RenderTargetGroupFXUpdate)(int) = nullptr;
@@ -136,7 +140,6 @@ bool(__thiscall* SetQueuedConsoleVariable)(int, const char*, float, int) = nullp
 // MissionStatistics
 bool(__thiscall* WorldExists)(int, const char*) = nullptr;
 void(__thiscall* HUDBarRender)(int) = nullptr;
-const wchar_t*(__cdecl* LoadStringByID)(const char*) = nullptr;
 
 // SDLGamepadSupport
 bool(__thiscall* IsCommandOn)(int, int) = nullptr;
@@ -233,3 +236,6 @@ void(__thiscall* MsgBoxHide)(int, int) = nullptr;
 // SDLGamepadSupport & FPSLimitMenuOption & DisplayModeMenuOption
 const wchar_t* (__stdcall* LoadGameString)(int, char*) = nullptr;
 bool(__stdcall* DEditLoadModule)(const char*) = nullptr;
+
+// MissionStatistics & CrashFixes
+const wchar_t*(__cdecl* LoadStringByID)(const char*) = nullptr;

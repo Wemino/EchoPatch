@@ -1705,6 +1705,11 @@ static void OnGamepadSensorUpdate(const SDL_GamepadSensorEvent& sensorEvent)
 
 static void ProcessSDLEvents()
 {
+    // SDL removes a waiting 'WM_QUIT', the first call can post it while it handles a focus change
+    MSG msg;
+    if (PeekMessageW(&msg, nullptr, WM_QUIT, WM_QUIT, PM_NOREMOVE) || PeekMessageW(&msg, nullptr, WM_QUIT, WM_QUIT, PM_NOREMOVE))
+        return;
+
     SDL_Event event;
     while (SDL_PollEvent(&event))
     {

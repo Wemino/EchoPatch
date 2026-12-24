@@ -82,6 +82,10 @@ static void UpdateWindowStyle(HWND hWnd, UINT width, UINT height, bool windowed)
 
 int(__cdecl* InitRender)(int) = nullptr;
 
+// CrashFixes
+static int WaitForRenderer(int rMode, int result);
+static bool isWaitingForRenderer = false;
+
 // Borderless fullscreen renders at the screen size, the resolution chosen for the other modes is kept
 static bool isScreenSizeForced = false;
 static int forcedWidth = 0;
@@ -91,6 +95,10 @@ static int chosenHeight = 0;
 
 static int __cdecl InitRender_Hook(int rMode)
 {
+    // The focus can come back while 'WaitForRenderer' handles window messages
+    if (isWaitingForRenderer)
+        return 0;
+
     // 0x84 = width, 0x88 = height
     int& width = *reinterpret_cast<int*>(rMode + 0x84);
     int& height = *reinterpret_cast<int*>(rMode + 0x88);
@@ -123,12 +131,21 @@ static int __cdecl InitRender_Hook(int rMode)
         isScreenSizeForced = false;
     }
 
-    return InitRender(rMode);
+    int result = InitRender(rMode);
+
+    if (CrashFixes && result != 0)
+    {
+        isWaitingForRenderer = true;
+        result = WaitForRenderer(rMode, result);
+        isWaitingForRenderer = false;
+    }
+
+    return result;
 }
 
 static void ApplyWindowStylePerMode()
 {
-    if (!DisplayModeMenuOption && !ForceBorderlessFullscreen) return;
+    if (!DisplayModeMenuOption && !ForceBorderlessFullscreen && !CrashFixes) return;
 
     HookHelper::ApplyHook((void*)GetAddress(Addr::InitRender), &InitRender_Hook, (LPVOID*)&InitRender, g_State.CurrentFEARGame == FEAR);
 }

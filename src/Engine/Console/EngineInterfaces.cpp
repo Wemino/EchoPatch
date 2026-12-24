@@ -29,6 +29,7 @@ namespace EngineInterface
         // Client
         GetModelLT,
         PhysicsSim,
+        LinkObjRef,
         GetRenderer,
         GetCustomRender,
         SendToServer,
@@ -56,6 +57,7 @@ namespace EngineInterface
         /* GetSourceWorldOffset       */ { 0x134, 0x134, 0x134, 0x138 },
         /* GetModelLT                 */ {  0x44,  0x44,  0x44,  0x44 },
         /* PhysicsSim                 */ {  0x58,  0x58,  0x58,  0x58 },
+        /* LinkObjRef                 */ { 0x140, 0x140, 0x140, 0x144 },
         /* GetRenderer                */ { 0x16C, 0x16C, 0x16C, 0x170 },
         /* GetCustomRender            */ { 0x170, 0x170, 0x170, 0x174 },
         /* SendToServer               */ { 0x1B4, 0x1B4, 0x1B4, 0x1B8 },

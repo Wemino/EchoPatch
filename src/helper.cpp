@@ -328,7 +328,7 @@ namespace SystemHelper
 		return { 0, 0 };
 	}
 
-	static std::string GetModulePath()
+	static std::filesystem::path GetModulePath()
 	{
 		HMODULE hModule = nullptr;
 
@@ -337,7 +337,7 @@ namespace SystemHelper
 
 		wchar_t path[FILENAME_MAX] = { 0 };
 		GetModuleFileNameW(hModule, path, FILENAME_MAX);
-		return std::filesystem::path(path).parent_path().string();
+		return std::filesystem::path(path).parent_path();
 	}
 
 	inline bool FileExists(const std::string& path)

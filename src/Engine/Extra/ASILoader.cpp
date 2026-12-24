@@ -9,7 +9,7 @@
 // The expansions run from a subfolder, so use the plugins folder of the main game
 static std::filesystem::path GetPluginsFolder()
 {
-	const std::filesystem::path modulePath = std::filesystem::path(SystemHelper::GetModulePath());
+	const std::filesystem::path modulePath = SystemHelper::GetModulePath();
 
 	return (g_State.IsExpansion() ? modulePath.parent_path() : modulePath) / "plugins";
 }
