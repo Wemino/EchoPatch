@@ -26,6 +26,7 @@
 #include "Engine/Fixes/FixTranslucentRendering.cpp"
 #include "Engine/Fixes/FixZFighting.cpp"
 #include "Engine/Fixes/FixTextAtlasSize.cpp"
+#include "Engine/Fixes/FixShaderMemory.cpp"
 #include "Engine/Misc/TextureWrapperHook.cpp"
 #include "Engine/Misc/DeviceCreationHook.cpp"
 #include "Engine/Fixes/FixSoundWindow.cpp"

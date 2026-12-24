@@ -275,6 +275,9 @@
     <ClInclude Include="..\src\Engine\Fixes\FixScriptedAnimationCrash.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\FixShaderMemory.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixSoundWindow.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>

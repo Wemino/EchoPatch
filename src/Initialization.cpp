@@ -40,6 +40,7 @@ static void ReadConfig()
     FixTranslucentRendering = IniHelper::ReadInteger("Fixes", "FixTranslucentRendering", 1) == 1;
     FixZFighting = IniHelper::ReadInteger("Fixes", "FixZFighting", 1) == 1;
     FixTextAtlasSize = IniHelper::ReadInteger("Fixes", "FixTextAtlasSize", 1) == 1;
+    FixShaderMemory = IniHelper::ReadInteger("Fixes", "FixShaderMemory", 1) == 1;
     FixWaterReflections = IniHelper::ReadInteger("Fixes", "FixWaterReflections", 1) == 1;
     FixDoorCollision = IniHelper::ReadInteger("Fixes", "FixDoorCollision", 1) == 1;
     KeepRendererOnFocusLoss = IniHelper::ReadInteger("Fixes", "KeepRendererOnFocusLoss", 1) == 1;
@@ -364,6 +365,7 @@ static void Init()
     ApplyFixTranslucentRendering();
     ApplyFixZFighting();
     ApplyFixTextAtlasSize();
+    ApplyFixShaderMemory();
     ApplyFixAspectRatioBlur();
     ApplyFastVRAMDetection();
     ApplyFixRAMDetection();

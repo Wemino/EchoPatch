@@ -312,6 +312,7 @@ bool FixScriptedAnimationCrash = false;
 bool FixTranslucentRendering = false;
 bool FixZFighting = false;
 bool FixTextAtlasSize = false;
+bool FixShaderMemory = false;
 bool FixWaterReflections = false;
 bool FixDoorCollision = false;
 bool KeepRendererOnFocusLoss = false;

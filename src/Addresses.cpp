@@ -84,6 +84,9 @@ enum class Addr
 	// FixTextAtlasSize
 	GetTextAtlasSize,
 
+	// FixShaderMemory
+	ShaderParameterNames,
+
 	// FixKeyboardInputLanguage
 	GetDeviceObjectName,
 	GetDeviceObjectDesc,
@@ -284,6 +287,9 @@ namespace
 
 		// FixTextAtlasSize
 		/* GetTextAtlasSize                 */ {  0x85161,  0x85281,  0xB9E91,  0xBAEE1 },
+
+		// FixShaderMemory
+		/* ShaderParameterNames             */ { 0x104191, 0x1042B1, 0x19F6B1, 0x1A0CE1 },
 
 		// FixKeyboardInputLanguage
 		/* GetDeviceObjectName              */ {  0x815A0,  0x816C0,  0xB52D0,  0xB6350 },
