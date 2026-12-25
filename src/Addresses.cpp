@@ -64,6 +64,10 @@ enum class Addr
 
 	// CrashFixes
 	GetTextAtlasSize,
+	CreateMeshVertexBuffer,
+	CreateMeshIndexBuffer,
+	KeepSharedAssets,
+	LoadMesh,
 	ShaderParameterNames,
 	VideoFinishedJump,
 
@@ -264,6 +268,10 @@ namespace
 
 		// CrashFixes
 		/* GetTextAtlasSize                 */ {  0x85161,  0x85281,  0xB9E91,  0xBAEE1 },
+		/* CreateMeshVertexBuffer           */ { 0x112210, 0x112330, 0x1B5A00, 0x1B6F70 },
+		/* CreateMeshIndexBuffer            */ { 0x112290, 0x1123B0, 0x1B5A80, 0x1B6FF0 },
+		/* KeepSharedAssets                 */ {  0x79A64,  0x79B84,  0xAA434,  0xAB494 },
+		/* LoadMesh                         */ { 0x112F40, 0x113060, 0x1B6C50, 0x1B81C0 },
 		/* ShaderParameterNames             */ { 0x104191, 0x1042B1, 0x19F6B1, 0x1A0CE1 },
 		/* VideoFinishedJump                */ { 0x10046C, 0x10058C, 0x19A4CC, 0x19BAFC },
 
