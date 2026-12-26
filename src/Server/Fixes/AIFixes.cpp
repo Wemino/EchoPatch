@@ -83,6 +83,9 @@ static int aiAlignmentOffset = 0;
 static int aiBBTargetTypeOffset = 0;
 static int aiBBTargetObjectOffset = 0;
 static DWORD aiCharacterDBAddr = 0;
+static int aiDestructibleFlagsOffset = 0;
+static int aiFirstDeathUpdateOffset = 0;
+static std::vector<int> aiLoadedDeathStimuli;
 
 void(__thiscall* TargetSelectAbstractActivate)(int, int) = nullptr;
 void(__thiscall* TargetSelectTargetCharacter)(int, int, int) = nullptr;
@@ -101,6 +104,10 @@ bool(__cdecl* AIIsCharacter)(int) = nullptr;
 void(__thiscall* HHWeaponModelSetup)(int, int, int, const char*) = nullptr;
 void(__thiscall* WeaponHideWeapon)(int, bool) = nullptr;
 void(__thiscall* AINavMeshRuntimeSetup)(int, int, bool) = nullptr;
+void(__thiscall* RegisterPersistentStimuli)(int) = nullptr;
+void(__thiscall* AIStimulusRecordLoad)(int, int) = nullptr;
+void(__thiscall* AIStimulusMgrInit)(int) = nullptr;
+void(__thiscall* AIInsertStimulusRecord)(int, int) = nullptr;
 
 // ===========================
 // AIFixes
@@ -261,6 +268,42 @@ static void __fastcall AIWeaponThrownUpdate_Hook(int thisPtr, int, int pAI)
     *pIsHidden = false;
 }
 
+static void __fastcall AIStimulusRecordLoad_Hook(int thisPtr, int, int pMsg)
+{
+    AIStimulusRecordLoad(thisPtr, pMsg);
+
+    if (*(int*)(thisPtr + 0x8) == 0x2000 && *(int*)(thisPtr + 0x20) != 0) // 'kStim_DeathVisible' with a source
+    {
+        aiLoadedDeathStimuli.push_back(thisPtr);
+    }
+}
+
+static void __fastcall AIStimulusMgrInit_Hook(int thisPtr, int)
+{
+    AIStimulusMgrInit(thisPtr);
+
+    // The loaded stimuli are dropped, but a body only registers its own when it dies
+    for (int stimulusRecord : aiLoadedDeathStimuli)
+    {
+        *(int*)(stimulusRecord + 0x4) = 0; // 'm_pStimulusRecordNext'
+        *(double*)(stimulusRecord + 0x68) = 0.0; // 'm_fExpirationTime', 0 = never
+        AIInsertStimulusRecord(thisPtr, stimulusRecord);
+    }
+
+    aiLoadedDeathStimuli.clear();
+}
+
+static void __fastcall RegisterPersistentStimuli_Hook(int thisPtr, int)
+{
+    bool isDead = (*(BYTE*)(thisPtr + aiDestructibleFlagsOffset) & 0x2) != 0; // 'kDFlagDead'
+
+    // The first death update removes the stimulus of a living character
+    if (isDead && !*(bool*)(thisPtr + aiFirstDeathUpdateOffset))
+        return;
+
+    RegisterPersistentStimuli(thisPtr);
+}
+
 static void MoveAINavMeshEdge(int polys, int edges, int movedEdge, int targetEdge)
 {
     int edge = edges + movedEdge * AIEdgeSize;
@@ -390,6 +433,11 @@ static void ApplyAIFixesServerPatch()
     DWORD addr_HHWeaponModelSetup = ScanModuleSignature(g_State.GameServer, "81 EC ?? ?? 00 00 53 55 56 57 33 FF 89 4C 24 14 8D 8C 24 18 01 00 00", "HHWeaponModelSetup");
     DWORD addr_AIWeaponThrown = ScanModuleSignature(g_State.GameServer, "C7 06 ?? ?? ?? ?? C6 46 48 00 C7 46 4C FF FF FF FF", "AIWeaponThrown");
     DWORD addr_AINavMeshRuntimeSetup = ScanModuleSignature(g_State.GameServer, "8B 44 24 04 85 C0 56 8B F1 0F 84 ?? ?? 00 00 80 3E 00 0F 85 ?? ?? 00 00 8B 4E 08", "AINavMeshRuntimeSetup");
+    DWORD addr_AINodeLock = ScanModuleSignature(g_State.GameServer, "8D BE A0 00 00 00 74 0F 8B CF E8 ?? ?? ?? ?? 53 8B CF E8 ?? ?? ?? ?? 8B 46 3C 83 F8 FF", "AINodeLock");
+    DWORD addr_RegisterPersistentStimuli = ScanModuleSignature(g_State.GameServer, "83 EC 74 56 8B F1 8B 86 ?? ?? 00 00 85 C0 74 27 8B 0D", "RegisterPersistentStimuli");
+    DWORD addr_UpdateDead = ScanModuleSignature(g_State.GameServer, "81 EC 8C 00 00 00 56 8B F1 F6 86 ?? ?? 00 00 02 57", "UpdateDead");
+    DWORD addr_AIStimulusMgrInit = ScanModuleSignature(g_State.GameServer, "8B 41 0C 33 D2 83 F8 01 89 51 04 89 51 08 77 05", "AIStimulusMgrInit");
+    DWORD addr_AIStimulusMgrLoad = ScanModuleSignature(g_State.GameServer, "E8 ?? ?? ?? ?? 85 ED 75 05 89 7B 04 EB 03 89 7D 04 8B 47 20 85 C0 8B EF 75 09 8B 17 8B CF FF 52 04 EB 08 57 8B CB E8", "AIStimulusMgrLoad");
     DWORD addr_AIWeaponThrownFan = 0;
 
     if (g_State.CurrentFEARGame == FEARXP2)
@@ -403,6 +451,11 @@ static void ApplyAIFixesServerPatch()
         addr_HHWeaponModelSetup == 0 ||
         addr_AIWeaponThrown == 0 ||
         addr_AINavMeshRuntimeSetup == 0 ||
+        addr_AINodeLock == 0 ||
+        addr_RegisterPersistentStimuli == 0 ||
+        addr_UpdateDead == 0 ||
+        addr_AIStimulusMgrInit == 0 ||
+        addr_AIStimulusMgrLoad == 0 ||
         (addr_AIWeaponThrownFan == 0 && g_State.CurrentFEARGame == FEARXP2))
         return;
 
@@ -412,6 +465,8 @@ static void ApplyAIFixesServerPatch()
     aiBlackBoardOffset = MemoryHelper::ReadMemory<int>(addr_TargetSelectTargetObject + 0x37);
     aiBBTargetTypeOffset = MemoryHelper::ReadMemory<int>(addr_TargetSelectTargetObject + 0x3D);
     aiBBTargetObjectOffset = MemoryHelper::ReadMemory<uint8_t>(addr_TargetSelectTargetObject + 0x87);
+    aiDestructibleFlagsOffset = MemoryHelper::ReadMemory<int>(addr_UpdateDead + 0xB);
+    aiFirstDeathUpdateOffset = MemoryHelper::ReadMemory<int>(addr_UpdateDead + 0xCB);
 
     WorkingMemoryFindFactDisturbanceMax = reinterpret_cast<decltype(WorkingMemoryFindFactDisturbanceMax)>(MemoryHelper::ResolveRelativeAddress(addr_AllyDisturbanceValidatePreconditions, 0x11));
     AIIsAI = reinterpret_cast<decltype(AIIsAI)>(MemoryHelper::ResolveRelativeAddress(addr_AllyDisturbanceValidatePreconditions, 0x24));
@@ -429,6 +484,7 @@ static void ApplyAIFixesServerPatch()
     TargetSelectTargetObject = reinterpret_cast<decltype(TargetSelectTargetObject)>(addr_TargetSelectTargetObject);
     HHWeaponModelSetup = reinterpret_cast<decltype(HHWeaponModelSetup)>(addr_HHWeaponModelSetup);
     WeaponHideWeapon = reinterpret_cast<decltype(WeaponHideWeapon)>(MemoryHelper::ResolveRelativeAddress(addr_HHWeaponModelSetup, 0x196));
+    AIInsertStimulusRecord = reinterpret_cast<decltype(AIInsertStimulusRecord)>(MemoryHelper::ResolveRelativeAddress(addr_AIStimulusMgrLoad, 0x27));
 
     MemoryHelper::MakeJMP(addr_AllyDisturbanceValidatePreconditions, reinterpret_cast<uintptr_t>(&AllyDisturbanceValidatePreconditions_Hook));
     MemoryHelper::MakeJMP(addr_AllyDisturbanceActivate, reinterpret_cast<uintptr_t>(&AllyDisturbanceActivate_Hook));
@@ -445,5 +501,11 @@ static void ApplyAIFixesServerPatch()
         MemoryHelper::WriteMemory<DWORD>(vtable + 0x24, (DWORD)&AIWeaponThrownUpdate_Hook);
     }
 
+    // Arriving at a node locks its cluster a second time, but leaving only unlocks it once
+    MemoryHelper::WriteMemory<uint8_t>(addr_AINodeLock + 0x7, 0x2F);
+
+    HookHelper::ApplyHook((void*)MemoryHelper::ResolveRelativeAddress(addr_AIStimulusMgrLoad, 0x1), &AIStimulusRecordLoad_Hook, (LPVOID*)&AIStimulusRecordLoad);
+    HookHelper::ApplyHook((void*)addr_AIStimulusMgrInit, &AIStimulusMgrInit_Hook, (LPVOID*)&AIStimulusMgrInit);
+    HookHelper::ApplyHook((void*)addr_RegisterPersistentStimuli, &RegisterPersistentStimuli_Hook, (LPVOID*)&RegisterPersistentStimuli);
     HookHelper::ApplyHookReplaceable((void*)addr_AINavMeshRuntimeSetup, &AINavMeshRuntimeSetup_Hook, (LPVOID*)&AINavMeshRuntimeSetup);
 }

@@ -18,6 +18,7 @@ struct AIRoll
     unsigned int frame;
 };
 static std::unordered_map<uint64_t, AIRoll> aiRolls;
+static std::unordered_map<int, double> projectileStimulusTimes;
 
 void(__thiscall* ServerUpdateSlowMo)(int*) = nullptr;
 void(__thiscall* ServerExitSlowMo)(int*, bool, float) = nullptr;
@@ -31,6 +32,8 @@ void(__thiscall* FlickerUpdate)(int) = nullptr;
 bool(__thiscall* DamageStructDoDamage)(int, int, int) = nullptr;
 void(__thiscall* TriggerObjectTouch)(int, int) = nullptr;
 void(__thiscall* AITargetUpdatePush)(int, int) = nullptr;
+int(__thiscall* RegisterStimulus)(int, int) = nullptr;
+bool(__thiscall* CanSenseStimulus)(int, int, int) = nullptr;
 
 // ========================
 // HighFPSFixes
@@ -241,6 +244,34 @@ static void __fastcall AITargetUpdatePush_Hook(int thisPtr, int, int pCharacter)
     AITargetUpdatePush(thisPtr, pCharacter);
 }
 
+static int __fastcall RegisterStimulus_Hook(int thisPtr, int, int pStimulusDesc)
+{
+    int stimulusID = RegisterStimulus(thisPtr, pStimulusDesc);
+
+    // 0x44 = position flags, 2 = follows its target, like the danger of a fired projectile
+    if (*reinterpret_cast<int*>(pStimulusDesc + 0x44) & 2)
+    {
+        std::erase_if(projectileStimulusTimes, [](const auto& entry) { return g_State.totalRealTime - entry.second > TARGET_FRAME_TIME; });
+        projectileStimulusTimes[stimulusID] = g_State.totalRealTime;
+    }
+
+    return stimulusID;
+}
+
+static bool __fastcall CanSenseStimulus_Hook(int thisPtr, int, int pAI, int pStimulus)
+{
+    // At 60 FPS a projectile that hits within one frame is gone before the AI can sense it
+    auto entry = projectileStimulusTimes.find(*reinterpret_cast<int*>(pStimulus + 0xC));
+    if (entry != projectileStimulusTimes.end())
+    {
+        double age = g_State.totalRealTime - entry->second;
+        if (age > 0.0 && age < MIN_TARGET_FRAME_TIME)
+            return false;
+    }
+
+    return CanSenseStimulus(thisPtr, pAI, pStimulus);
+}
+
 // Early shots for weapons at their limit, eax = 'FireDelay', ecx = shot time, edi = last shot time
 static __declspec(naked) void WeaponFireDelay_Hook()
 {
@@ -308,6 +339,8 @@ static void ApplyHighFPSFixesServerPatch()
     DWORD addr_DamageStructDoDamage = ScanModuleSignature(g_State.GameServer, "53 8B 5C 24 0C 85 DB 57 8B F9 75 07 5F 32 C0 5B C2 08 00 8B 0D ?? ?? ?? ?? 8B 01 56 8D 54 24 14 52 33 F6", "DamageStructDoDamage");
     DWORD addr_TriggerObjectTouch = ScanModuleSignature(g_State.GameServer, "53 55 57 8B 7C 24 10 57 8B E9 E8 ?? ?? ?? ?? 84 C0 57 0F 95", "TriggerObjectTouch");
     DWORD addr_AITargetUpdatePush = ScanModuleSignature(g_State.GameServer, "D9 41 ?? 83 EC 0C D8 1D ?? ?? ?? ?? DF E0 F6 C4 41 0F 85 ?? ?? ?? ?? 8B 51 04 8D 82", "AITargetUpdatePush");
+    DWORD addr_RegisterStimulus = ScanModuleSignature(g_State.GameServer, "83 EC 3C 8A 41 15 84 C0 89 0C 24 74 0B B8 FF FF FF FF 83 C4 3C C2 04 00 8B 0D", "RegisterStimulus");
+    DWORD addr_CanSenseStimulus = ScanModuleSignature(g_State.GameServer, "83 EC 10 53 55 56 8B 74 24 24 8B 46 10 8B 68 04 89 4C 24 0C 83 38 00 57", "CanSenseStimulus");
     DWORD addr_AIFacePos = ScanModuleSignature(g_State.GameServer, "D9 44 24 08 D8 4C 24 08 DE C1 D9 54 24 04 D8 1D", "AIFacePos");
     DWORD addr_NodeTrackerMinAngle = ScanModuleSignature(g_State.GameServer, "D9 04 24 D8 1D ?? ?? ?? ?? DF E0 F6 C4 05 7A 0E 8B 01 89 02 8B 49 04 89 4A 04 8B C2 59 C3", "NodeTrackerMinAngle");
 
@@ -321,6 +354,8 @@ static void ApplyHighFPSFixesServerPatch()
         addr_DamageStructDoDamage == 0 || 
         addr_TriggerObjectTouch == 0 || 
         addr_AITargetUpdatePush == 0 ||
+        addr_RegisterStimulus == 0 ||
+        addr_CanSenseStimulus == 0 ||
         addr_AIFacePos == 0 ||
         addr_NodeTrackerMinAngle == 0)
         return;
@@ -339,6 +374,8 @@ static void ApplyHighFPSFixesServerPatch()
     HookHelper::ApplyHookReplaceable((void*)addr_DamageStructDoDamage, &DamageStructDoDamage_Hook, (LPVOID*)&DamageStructDoDamage);
     HookHelper::ApplyHookReplaceable((void*)addr_TriggerObjectTouch, &TriggerObjectTouch_Hook, (LPVOID*)&TriggerObjectTouch);
     HookHelper::ApplyHookReplaceable((void*)addr_AITargetUpdatePush, &AITargetUpdatePush_Hook, (LPVOID*)&AITargetUpdatePush);
+    HookHelper::ApplyHookReplaceable((void*)addr_RegisterStimulus, &RegisterStimulus_Hook, (LPVOID*)&RegisterStimulus);
+    HookHelper::ApplyHookReplaceable((void*)addr_CanSenseStimulus, &CanSenseStimulus_Hook, (LPVOID*)&CanSenseStimulus);
     MemoryHelper::WriteMemory<DWORD>(addr_AIFacePos + 0x10, (DWORD)&aiFacePosMinDistSqr);
     MemoryHelper::WriteMemory<DWORD>(addr_NodeTrackerMinAngle + 0x5, (DWORD)&NODE_TRACKER_MIN_ANGLE);
 }
