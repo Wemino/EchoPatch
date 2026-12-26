@@ -1,21 +1,92 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
+#include "../Client.cpp"
+#include "../../Engine/Misc/ConsoleVariableHook.cpp"
 
-static bool crosshairSliderUpdated = false;
+static float scalingFactorText = 0.0f;
+static float scalingFactorScores = 0.0f;
+static float scalingFactorMessages = 1.0f;
+static bool updateHUD = false;
+static bool isRenderingHUD = false;
+static DWORD gameDatabaseAddr = 0;
+static DWORD crosshairLockedDotAddr = 0;
+static DWORD crosshairPreviewAddr = 0;
+static int CHUDMgr = 0;
+static int CHUDPaused = 0;
+static int CHUDNavMarkerMgr = 0;
 
-struct PendingDBScale
+struct HudScalingRule
 {
-	int hAttribute;
-	int valueIndex;
-	float scalingFactor;
+	std::unordered_set<std::string_view> attributes;
+	float* scalingFactorPtr;
 };
 
-static thread_local PendingDBScale pendingDBScale = {};
+static const std::unordered_map<std::string_view, HudScalingRule> hudScalingRules =
+{
+	{"HUDHealth",            {{"AdditionalPoint", "IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDDialogue",          {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDGrenadeList",       {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDWeapon",            {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDArmor",             {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDSwap",              {{"IconSize", "IconOffset", "TextOffset"}, &scalingFactorText}},
+	{"HUDGear",              {{"AdditionalPoint", "IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDGrenade",           {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDAmmo",              {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDFlashlight",        {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
+	{"HUDSlowMo2",           {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
+	{"HUDActivateObject",    {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDDecision",          {{"IconSize", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDRadio",             {{"IconSize", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDCrosshair",         {{"TextOffset"}, &scalingFactorText}},
+	{"HUDCTFFlag",           {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
+	{"HUDCTFBaseFriendly",   {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
+	{"HUDCTFBaseEnemy",      {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
+	{"HUDControlPoint",      {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDControlPointBar",   {{"TextOffset"}, &g_State.scalingFactor}},
+	{"HUDRespawn",           {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
+	{"HUDVote",              {{"TextOffset"}, &g_State.scalingFactor}},
+	{"HUDDistance",          {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
+};
+
+struct LayoutScale
+{
+	const char* record;
+	const char* attribute;
+	int valueIndex;
+	const float* scalingFactor;
+};
+
+static const LayoutScale layoutScales[] =
+{
+	{ "HUDChatInput", "TextSize", -1, &scalingFactorText },
+	{ "HUDChatMessage", "TextSize", -1, &scalingFactorText },
+	{ "HUDCrosshair", "TextSize", -1, &scalingFactorText },
+	{ "HUDGameMessage", "TextSize", -1, &scalingFactorText },
+	{ "HUDPlayerList", "TextSize", -1, &scalingFactorText },
+	{ "HUDSubtitle", "TextSize", -1, &scalingFactorText },
+	{ "HUDSwap", "TextSize", -1, &scalingFactorText },
+	{ "HUDScores", "TextSize", -1, &scalingFactorScores },
+
+	// Column widths and header text size
+	{ "HUDScores", "AdditionalInt", -1, &scalingFactorScores },
+
+	// Medkit prompt, timer and penalty text sizes
+	{ "HUDHealth", "AdditionalInt", 2, &g_State.scalingFactor },
+	{ "HUDRespawn", "AdditionalInt", -1, &g_State.scalingFactor },
+
+	// Bars, insignia, meters and icon
+	{ "HUDSlowMo2", "AdditionalFloat", 0, &g_State.scalingFactor },
+	{ "HUDSlowMo2", "AdditionalRect", -1, &g_State.scalingFactor },
+	{ "HUDFlashlight", "AdditionalFloat", 0, &g_State.scalingFactor },
+	{ "HUDFlashlight", "AdditionalRect", -1, &g_State.scalingFactor },
+	{ "HUDDialogue", "AdditionalRect", -1, &g_State.scalingFactor },
+	{ "HUDControlPointBar", "AdditionalRect", -1, &g_State.scalingFactor },
+
+	// Width of the lines
+	{ "HUDChatMessage", "AdditionalInt", 0, &scalingFactorMessages },
+	{ "HUDGameMessage", "AdditionalInt", 0, &scalingFactorMessages }
+};
 
 static constexpr float DialogueFrameRight = 170.0f / 256.0f;
 
@@ -36,26 +107,212 @@ static int ScaleValue(int value, float scalingFactor)
 }
 
 // ======================
+// Layout
+// ======================
+
+enum class DatabaseSlot
+{
+	OpenExistingDatabase = 0,
+	ReleaseDatabase = 6,
+	GetCategory = 7,
+	GetRecord = 14,
+	GetNumRecords = 15,
+	GetRecordByIndex = 16,
+	GetAttribute = 22,
+	GetNumAttributes = 23,
+	GetAttributeByIndex = 24
+};
+
+enum class AttributeType : BYTE
+{
+	Float = 2,
+	Int32 = 3,
+	Vector2 = 6,
+	Vector4 = 8
+};
+
+// In GameDatabase.dll, the values of the vectors are pointers
+struct DatabaseAttribute
+{
+	const char* name;
+	int hRecord;
+	uint16_t numValues;
+	AttributeType type;
+	BYTE usage;
+	int* values;
+};
+
+struct LayoutValue
+{
+	int original;
+	float vector[4];
+};
+
+static std::unordered_map<int*, LayoutValue> layoutValues;
+
+template <typename T, typename... Args>
+static T CallDatabase(DatabaseSlot slot, Args... args)
+{
+	int database = MemoryHelper::ReadMemory<int>(gameDatabaseAddr);
+	int function = *(int*)(*(int*)database + static_cast<int>(slot) * 4);
+	return reinterpret_cast<T(__thiscall*)(int, Args...)>(function)(database, args...);
+}
+
+static int OpenLayoutDatabase()
+{
+	return CallDatabase<int>(DatabaseSlot::OpenExistingDatabase, g_State.IsExpansion() ? "DatabaseLocalized\\FEARXPL.Gamdb00p" : "DatabaseLocalized\\FEARL.Gamdb00p");
+}
+
+static void ScaleLayoutAttribute(const DatabaseAttribute* attribute, int valueIndex, float scalingFactor)
+{
+	if (!attribute)
+		return;
+
+	for (int i = 0; i < attribute->numValues; i++)
+	{
+		if (valueIndex != -1 && valueIndex != i)
+			continue;
+
+		int* value = &attribute->values[i];
+		LayoutValue& layoutValue = layoutValues.try_emplace(value, LayoutValue{ *value }).first->second;
+
+		if (attribute->type == AttributeType::Int32)
+		{
+			*value = ScaleValue(layoutValue.original, scalingFactor);
+		}
+		else if (attribute->type == AttributeType::Float)
+		{
+			*(float*)value = *(float*)&layoutValue.original * scalingFactor;
+		}
+		else if (attribute->type == AttributeType::Vector2 || attribute->type == AttributeType::Vector4)
+		{
+			// Equal vectors are only stored once, each attribute gets its own
+			const float* vector = (const float*)layoutValue.original;
+			bool isRounded = strcmp(attribute->name, "AdditionalRect") != 0;
+			for (int j = 0; j < (attribute->type == AttributeType::Vector2 ? 2 : 4); j++)
+			{
+				layoutValue.vector[j] = isRounded ? std::round(vector[j] * scalingFactor) : vector[j] * scalingFactor;
+			}
+
+			*value = (int)layoutValue.vector;
+		}
+	}
+}
+
+static void ScaleHUDAttribute(const char* record, const DatabaseAttribute* attribute)
+{
+	for (const LayoutScale& scale : layoutScales)
+	{
+		if (strcmp(scale.record, record) == 0 && strcmp(scale.attribute, attribute->name) == 0)
+		{
+			ScaleLayoutAttribute(attribute, scale.valueIndex, *scale.scalingFactor);
+			return;
+		}
+	}
+
+	std::string_view name(attribute->name);
+	auto hudEntry = hudScalingRules.find(record);
+
+	if (hudEntry != hudScalingRules.end() && hudEntry->second.attributes.contains(name))
+	{
+		ScaleLayoutAttribute(attribute, -1, *hudEntry->second.scalingFactorPtr);
+	}
+	else if (name == "TextSize" || name.ends_with(".ImageRect"))
+	{
+		ScaleLayoutAttribute(attribute, -1, g_State.scalingFactor);
+	}
+}
+
+static void ScaleLayoutTexts(const char* category, const char* textSize, float scalingFactor)
+{
+	int hDatabase = OpenLayoutDatabase();
+	if (!hDatabase)
+		return;
+
+	int hCategory = CallDatabase<int>(DatabaseSlot::GetCategory, hDatabase, category);
+	for (int i = 0; i < CallDatabase<int>(DatabaseSlot::GetNumRecords, hCategory); i++)
+	{
+		int hRecord = CallDatabase<int>(DatabaseSlot::GetRecordByIndex, hCategory, i);
+		ScaleLayoutAttribute(CallDatabase<const DatabaseAttribute*>(DatabaseSlot::GetAttribute, hRecord, textSize), -1, scalingFactor);
+	}
+
+	CallDatabase<void>(DatabaseSlot::ReleaseDatabase, hDatabase);
+}
+
+static float* GetHUDPosition(int hCategory, const char* record)
+{
+	int hRecord = CallDatabase<int>(DatabaseSlot::GetRecord, hCategory, record);
+	const DatabaseAttribute* attribute = CallDatabase<const DatabaseAttribute*>(DatabaseSlot::GetAttribute, hRecord, "BasePos");
+
+	ScaleLayoutAttribute(attribute, 0, 1.0f);
+	return attribute ? (float*)attribute->values[0] : nullptr;
+}
+
+static void MoveHUDItems(int hCategory)
+{
+	float* flashlight = GetHUDPosition(hCategory, "HUDFlashlight");
+	float* grenadeList = GetHUDPosition(hCategory, "HUDGrenadeList");
+
+	if (!HUDScaling || !flashlight || !grenadeList)
+		return;
+
+	float scale = g_State.scalingFactor * 480.0f / g_State.currentHeight;
+
+	// Between the health with its hint and the first line of the subtitles
+	flashlight[1] = std::min(flashlight[1], std::max(415.0f, 480.0f - 59.0f * scale));
+
+	// Between the weapon list and the flashlight, the expansions have one more type of grenade
+	if (EnableCustomMaxWeaponCapacity)
+	{
+		float weaponListEnd = 66.0f + ((MaxWeaponCapacity - 2) * 25 + 74) * scale;
+		grenadeList[1] = std::max(grenadeList[1], std::min(weaponListEnd, flashlight[1] - (g_State.IsExpansion() ? 154.0f : 129.0f) * scale));
+	}
+}
+
+static void ScaleLayout()
+{
+	int hDatabase = OpenLayoutDatabase();
+	if (!hDatabase)
+		return;
+
+	int hCategory = CallDatabase<int>(DatabaseSlot::GetCategory, hDatabase, "Interface/HUD");
+	for (int i = 0; i < CallDatabase<int>(DatabaseSlot::GetNumRecords, hCategory); i++)
+	{
+		int hRecord = CallDatabase<int>(DatabaseSlot::GetRecordByIndex, hCategory, i);
+		for (int j = 0; j < CallDatabase<int>(DatabaseSlot::GetNumAttributes, hRecord); j++)
+		{
+			ScaleHUDAttribute(*(const char**)hRecord, CallDatabase<const DatabaseAttribute*>(DatabaseSlot::GetAttributeByIndex, hRecord, j));
+		}
+	}
+
+	MoveHUDItems(hCategory);
+	CallDatabase<void>(DatabaseSlot::ReleaseDatabase, hDatabase);
+
+	ScaleLayoutTexts("Interface/Credits/LineLayout", "TextSize", g_State.scalingFactor);
+}
+
+// ======================
 // HUDScaling
 // ======================
 
 // Initialize the HUD
 static bool __fastcall HUDInit_Hook(int thisPtr, int)
 {
-	g_State.CHUDMgr = thisPtr;
+	CHUDMgr = thisPtr;
+	ScaleLayout();
 	return HUDInit(thisPtr);
 }
 
 static void __fastcall HUDRender_Hook(int thisPtr, int, int eHUDRenderLayer)
 {
-	g_State.isRenderingHUD = true;
+	isRenderingHUD = true;
 	HUDRender(thisPtr, eHUDRenderLayer);
-	g_State.isRenderingHUD = false;
+	isRenderingHUD = false;
 
-	if (g_State.updateHUD)
+	if (updateHUD)
 	{
 		*(DWORD*)(thisPtr + 0x14) = -1;  // Force full HUD refresh (update health bar)
-		g_State.updateHUD = false;
+		updateHUD = false;
 	}
 }
 
@@ -71,329 +328,9 @@ static bool __fastcall HUDGrenadeListInit_Hook(int thisPtr, int)
 	return HUDGrenadeListInit(thisPtr);
 }
 
-// Scale HUD position or dimension
-static DWORD* __stdcall LayoutDBGetPosition_Hook(DWORD* a1, int Record, char* Attribute, int a4)
-{
-	DWORD* result = LayoutDBGetPosition(a1, Record, Attribute, a4);
-
-	if (!Record)
-		return result;
-
-	const char* hudRecordString = *reinterpret_cast<const char**>(Record);
-
-	std::string_view hudElement(hudRecordString);
-	std::string_view attribute(Attribute);
-
-	auto hudEntry = g_State.hudScalingRules.find(hudElement);
-	if (hudEntry != g_State.hudScalingRules.end())
-	{
-		const auto& rule = hudEntry->second;
-
-		if (rule.attributes.contains(attribute))
-		{
-			float scalingFactor = *rule.scalingFactorPtr;
-			result[0] = static_cast<DWORD>(ScaleValue(static_cast<int>(result[0]), scalingFactor));
-			result[1] = static_cast<DWORD>(ScaleValue(static_cast<int>(result[1]), scalingFactor));
-		}
-	}
-
-	return result;
-}
-
-// Scale the rectangles of the flashlight and slowmo bars
-static float* __stdcall GetRectF_Hook(DWORD* a1, int Record, char* Attribute, int a4)
-{
-	float* result = GetRectF(a1, Record, Attribute, a4);
-
-	if (!Record || strcmp(Attribute, "AdditionalRect") != 0)
-		return result;
-
-	const char* hudRecordString = *reinterpret_cast<const char**>(Record);
-
-	if (strcmp(hudRecordString, "HUDSlowMo2") == 0 || strcmp(hudRecordString, "HUDFlashlight") == 0 || strcmp(hudRecordString, "HUDDialogue") == 0)
-	{
-		result[0] *= g_State.scalingFactor;
-		result[1] *= g_State.scalingFactor;
-		result[2] *= g_State.scalingFactor;
-		result[3] *= g_State.scalingFactor;
-	}
-
-	return result;
-}
-
-// Remember which attribute must be scaled, its value is scaled once it is read by 'DBGetInt32' or 'DBGetFloat'
-static int __fastcall DBGetRecord_Hook(int thisPtr, int, int Record, char* Attribute)
-{
-	int hAttribute = DBGetRecord(thisPtr, Record, Attribute);
-	pendingDBScale.hAttribute = 0;
-
-	if (!HUDScaling || !hAttribute || !Record || (Attribute[0] != 'T' && Attribute[0] != 'A'))
-		return hAttribute;
-
-	const char* hudRecordString = *reinterpret_cast<const char**>(Record);
-
-	if (strcmp(Attribute, "TextSize") == 0)
-	{
-		auto it = g_State.textDataMap.find(hudRecordString);
-		if (it != g_State.textDataMap.end())
-		{
-			float scalingFactor = g_State.scalingFactor;
-			switch (it->second)
-			{
-				case 2: scalingFactor = g_State.scalingFactorText; break;
-				case 3: scalingFactor = g_State.scalingFactorScores; break;
-			}
-			pendingDBScale = { hAttribute, -1, scalingFactor };
-		}
-	}
-	else if (strcmp(Attribute, "AdditionalFloat") == 0)
-	{
-		if (strcmp(hudRecordString, "HUDSlowMo2") == 0 || strcmp(hudRecordString, "HUDFlashlight") == 0)
-		{
-			pendingDBScale = { hAttribute, 0, g_State.scalingFactor };
-		}
-	}
-	// HUDHealth medkit prompt
-	else if (strcmp(Attribute, "AdditionalInt") == 0 && strcmp(hudRecordString, "HUDHealth") == 0)
-	{
-		pendingDBScale = { hAttribute, 2, g_State.scalingFactor };
-	}
-	// HUDScores columns widths and header text size
-	else if (strcmp(Attribute, "AdditionalInt") == 0 && strcmp(hudRecordString, "HUDScores") == 0)
-	{
-		pendingDBScale = { hAttribute, -1, g_State.scalingFactorScores };
-	}
-	// HUDRespawn timer and penalty text sizes
-	else if (strcmp(Attribute, "AdditionalInt") == 0 && strcmp(hudRecordString, "HUDRespawn") == 0)
-	{
-		pendingDBScale = { hAttribute, -1, g_State.scalingFactor };
-	}
-	// HUDControlPointBar meters and icon rectangles
-	else if (strcmp(Attribute, "AdditionalRect") == 0 && strcmp(hudRecordString, "HUDControlPointBar") == 0)
-	{
-		pendingDBScale = { hAttribute, -1, g_State.scalingFactor };
-	}
-	// Nav markers range, its texture is made at this size
-	else if (strcmp(Attribute, "Text Size") == 0 && g_State.isInitializingNavMarkers)
-	{
-		pendingDBScale = { hAttribute, -1, g_State.scalingFactor };
-	}
-
-	return hAttribute;
-}
-
-static bool IsPendingDBScale(int hAttribute, unsigned int nValueIndex)
-{
-	if (!hAttribute || hAttribute != pendingDBScale.hAttribute)
-		return false;
-
-	return pendingDBScale.valueIndex == -1 || pendingDBScale.valueIndex == static_cast<int>(nValueIndex);
-}
-
-static int __fastcall DBGetInt32_Hook(int thisPtr, int, int hAttribute, unsigned int nValueIndex, int nDefault)
-{
-	int result = DBGetInt32(thisPtr, hAttribute, nValueIndex, nDefault);
-
-	if (!IsPendingDBScale(hAttribute, nValueIndex))
-		return result;
-
-	pendingDBScale.hAttribute = 0;
-	return ScaleValue(result, pendingDBScale.scalingFactor);
-}
-
-static float __fastcall DBGetFloat_Hook(int thisPtr, int, int hAttribute, unsigned int nValueIndex, float fDefault)
-{
-	float result = DBGetFloat(thisPtr, hAttribute, nValueIndex, fDefault);
-
-	if (!IsPendingDBScale(hAttribute, nValueIndex))
-		return result;
-
-	pendingDBScale.hAttribute = 0;
-	return result * pendingDBScale.scalingFactor;
-}
-
-// Read by 'GetRect' for the rectangles
-static float* __fastcall DBGetVector4_Hook(int thisPtr, int, float* pResult, int hAttribute, unsigned int nValueIndex, float* vDefault)
-{
-	float* result = DBGetVector4(thisPtr, pResult, hAttribute, nValueIndex, vDefault);
-
-	if (!IsPendingDBScale(hAttribute, nValueIndex))
-		return result;
-
-	pendingDBScale.hAttribute = 0;
-	result[0] *= pendingDBScale.scalingFactor;
-	result[1] *= pendingDBScale.scalingFactor;
-	result[2] *= pendingDBScale.scalingFactor;
-	result[3] *= pendingDBScale.scalingFactor;
-	return result;
-}
-
-static const char* __fastcall DBGetString_Hook(int thisPtr, int, int hAttribute, unsigned int nValueIndex, int pszDefault)
-{
-	return DBGetString(thisPtr, hAttribute, nValueIndex, pszDefault);
-}
-
-static void __fastcall SliderSetSliderPos_Hook(int thisPtr, int, int nPos)
-{
-	const char* sliderName = *reinterpret_cast<const char**>(thisPtr + 8);
-
-	if (HUDScaling)
-	{
-		if (strcmp(sliderName, "IDS_HELP_PICKUP_MSG_DUR") == 0)
-		{
-			crosshairSliderUpdated = false;
-		}
-
-		if (strcmp(sliderName, "ScreenCrosshair_Size_Help") == 0 && !crosshairSliderUpdated && g_State.scalingFactorCrosshair > 1.0f)
-		{
-			float unscaledIndex = nPos / g_State.scalingFactorCrosshair;
-			int newIndex = static_cast<int>((unscaledIndex / 2.0f) + 0.5f) * 2;
-			nPos = std::clamp(newIndex, 4, 16);
-			crosshairSliderUpdated = true;
-		}
-	}
-
-	if (SDLGamepadSupport && !g_State.isBuildingCScreenJoystick)
-	{
-		if (strcmp(sliderName, "IDS_HELP_CONTROLLER_SENSITIVITY") == 0)
-		{
-			float newValue = nPos / 25.0f;
-			if (newValue != GPadAimSensitivity)
-			{
-				GPadAimSensitivity = newValue;
-				SetConsoleVariableFloat("GPadAimSensitivity", newValue);
-				IniHelper::iniReader["Controller"]["GPadAimSensitivity"] = std::to_string(GPadAimSensitivity);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(sliderName, "IDS_HELP_EDGE_ACCELERATION") == 0)
-		{
-			float newValue = (nPos / 100.0f) * 1.4f + 1.0f;
-			if (newValue != GPadAimEdgeMultiplier)
-			{
-				GPadAimEdgeMultiplier = newValue;
-				SetConsoleVariableFloat("GPadAimEdgeMultiplier", newValue);
-				IniHelper::iniReader["Controller"]["GPadAimEdgeMultiplier"] = std::to_string(GPadAimEdgeMultiplier);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(sliderName, "IDS_HELP_GYRO_SENSITIVITY") == 0)
-		{
-			float newValue = nPos / 50.0f;
-			if (newValue != GyroSensitivity)
-			{
-				GyroSensitivity = newValue;
-				SetGyroSensitivity(GyroSensitivity);
-				IniHelper::iniReader["Controller"]["GyroSensitivity"] = std::to_string(GyroSensitivity);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(sliderName, "IDS_HELP_GYRO_SMOOTHING") == 0)
-		{
-			float newValue = nPos / 1000.0f;
-			if (newValue != GyroSmoothing)
-			{
-				GyroSmoothing = newValue;
-				SetGyroSmoothing(GyroSmoothing);
-				IniHelper::iniReader["Controller"]["GyroSmoothing"] = std::to_string(GyroSmoothing);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(sliderName, "IDS_HELP_HOLD_DURATION") == 0)
-		{
-			ScreenJoystickHook::OnHoldDurationChanged(nPos);
-		}
-	}
-
-	SliderSetSliderPos(thisPtr, nPos);
-}
-
-static void __fastcall CycleCtrlSetSelIndex_Hook(int thisPtr, int, unsigned __int8 index)
-{
-	const char* cycleName = *reinterpret_cast<const char**>(thisPtr + 8);
-
-	if (SDLGamepadSupport && !g_State.isBuildingCScreenJoystick)
-	{
-		if (strcmp(cycleName, "IDS_HELP_RUMBLE") == 0)
-		{
-			bool newValue = (index == 1);
-			if (newValue != RumbleEnabled)
-			{
-				RumbleEnabled = newValue;
-				SetRumbleEnabled(RumbleEnabled);
-				IniHelper::iniReader["Controller"]["RumbleEnabled"] = std::to_string(RumbleEnabled ? 1 : 0);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(cycleName, "IDS_HELP_GYRO_ENABLED") == 0)
-		{
-			bool newValue = (index == 1);
-			if (newValue != GyroEnabled)
-			{
-				GyroEnabled = newValue;
-				SetGyroEnabled(GyroEnabled);
-				IniHelper::iniReader["Controller"]["GyroEnabled"] = std::to_string(GyroEnabled ? 1 : 0);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(cycleName, "IDS_HELP_GYRO_TYPE") == 0)
-		{
-			if (index != GyroAimingMode)
-			{
-				GyroAimingMode = index;
-				IniHelper::iniReader["Controller"]["GyroAimingMode"] = std::to_string(GyroAimingMode);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(cycleName, "IDS_HELP_GYRO_PERSISTENCE_ENABLED") == 0)
-		{
-			bool newValue = (index == 1);
-			if (newValue != GyroCalibrationPersistence)
-			{
-				GyroCalibrationPersistence = newValue;
-				SetGyroCalibrationPersistence(GyroCalibrationPersistence);
-				IniHelper::iniReader["Controller"]["GyroCalibrationPersistence"] = std::to_string(GyroCalibrationPersistence ? 1 : 0);
-				IniHelper::Save();
-			}
-		}
-		else if (strcmp(cycleName, "IDS_HELP_TOUCHPAD") == 0)
-		{
-			bool newValue = (index == 1);
-			if (newValue != TouchpadEnabled)
-			{
-				TouchpadEnabled = newValue;
-				IniHelper::iniReader["Controller"]["TouchpadEnabled"] = std::to_string(TouchpadEnabled ? 1 : 0);
-				IniHelper::Save();
-			}
-		}
-	}
-
-	CycleCtrlSetSelIndex(thisPtr, index);
-}
-
-// Scale the 'ImageRect' read from the texture data list, it is only written when the record has one
-static void __stdcall InitAdditionalTextureData_Hook(int a1, int a2, int* a3, DWORD* vPos, DWORD* vSize, float a6)
-{
-	const DWORD defaultPosX = vPos[0];
-	vPos[0] = 0x80000000;
-
-	InitAdditionalTextureData(a1, a2, a3, vPos, vSize, a6);
-
-	if (vPos[0] == 0x80000000)
-	{
-		vPos[0] = defaultPosX;
-		return;
-	}
-
-	vPos[0] = static_cast<DWORD>(ScaleValue(static_cast<int>(vPos[0]), g_State.scalingFactor));
-	vPos[1] = static_cast<DWORD>(ScaleValue(static_cast<int>(vPos[1]), g_State.scalingFactor));
-	vSize[0] = static_cast<DWORD>(ScaleValue(static_cast<int>(vSize[0]), g_State.scalingFactor));
-	vSize[1] = static_cast<DWORD>(ScaleValue(static_cast<int>(vSize[1]), g_State.scalingFactor));
-}
-
 static void __fastcall HUDPausedInit_Hook(int thisPtr, int)
 {
-	g_State.CHUDPaused = thisPtr;
+	CHUDPaused = thisPtr;
 	HUDPausedInit(thisPtr);
 }
 
@@ -402,7 +339,7 @@ static int __fastcall GUIStringRender_Hook(int thisPtr, int)
 {
 	BYTE dropShadow = *(BYTE*)(thisPtr + 0x54);
 
-	if (!g_State.isRenderingHUD || dropShadow == 0)
+	if (!isRenderingHUD || dropShadow == 0)
 		return GUIStringRender(thisPtr);
 
 	*(BYTE*)(thisPtr + 0x54) = static_cast<BYTE>(std::clamp(ScaleValue(dropShadow, g_State.scalingFactor), 1, 255));
@@ -627,10 +564,12 @@ static void __fastcall HUDNavMarkerScaleChanged_Hook(int thisPtr, int)
 
 static bool __fastcall HUDNavMarkerMgrInit_Hook(int thisPtr, int)
 {
-	g_State.CHUDNavMarkerMgr = thisPtr;
-	g_State.isInitializingNavMarkers = true;
+	CHUDNavMarkerMgr = thisPtr;
+
+	// Only for the range, its texture is made at this size
+	ScaleLayoutTexts("Interface/NavMarkerLayouts", "Text Size", g_State.scalingFactor);
 	bool result = HUDNavMarkerMgrInit(thisPtr);
-	g_State.isInitializingNavMarkers = false;
+	ScaleLayoutTexts("Interface/NavMarkerLayouts", "Text Size", 1.0f);
 	return result;
 }
 
@@ -645,14 +584,15 @@ struct HUDItemsState
 	std::vector<std::array<BYTE, 0x12>> timers;
 	std::vector<bool> ctfFlags;
 	bool isPausedVisible = false;
+	bool isCrosshairEnabled = true;
 };
 
 // The HUD items made by this Init, in the order of CHUDMgr::Init
 static std::vector<int> FindHUDItems(DWORD init)
 {
 	std::vector<int> items;
-	int* item = *reinterpret_cast<int**>(g_State.CHUDMgr + 0x47C);
-	int* end = *reinterpret_cast<int**>(g_State.CHUDMgr + 0x480);
+	int* item = *reinterpret_cast<int**>(CHUDMgr + 0x47C);
+	int* end = *reinterpret_cast<int**>(CHUDMgr + 0x480);
 
 	for (; item != end; item++)
 	{
@@ -663,14 +603,20 @@ static std::vector<int> FindHUDItems(DWORD init)
 	return items;
 }
 
+// The second item made by CHUDMgr::Init
+static int GetHUDCrosshair()
+{
+	return (*reinterpret_cast<int**>(CHUDMgr + 0x47C))[1];
+}
+
 static HUDItemsState SaveHUDItemsState()
 {
 	HUDItemsState state;
 
-	if (g_State.CHUDNavMarkerMgr != 0)
+	if (CHUDNavMarkerMgr != 0)
 	{
-		int* begin = *reinterpret_cast<int**>(g_State.CHUDNavMarkerMgr + 0x1C4);
-		int* end = *reinterpret_cast<int**>(g_State.CHUDNavMarkerMgr + 0x1C8);
+		int* begin = *reinterpret_cast<int**>(CHUDNavMarkerMgr + 0x1C4);
+		int* end = *reinterpret_cast<int**>(CHUDNavMarkerMgr + 0x1C8);
 		state.navMarkers.assign(begin, end);
 	}
 
@@ -688,28 +634,31 @@ static HUDItemsState SaveHUDItemsState()
 		state.ctfFlags.push_back(*(bool*)(ctfFlag + 0x1C1));
 	}
 
-	if (g_State.CHUDPaused != 0)
+	if (CHUDPaused != 0)
 	{
-		state.isPausedVisible = *(bool*)(g_State.CHUDPaused + 0x202);
+		state.isPausedVisible = *(bool*)(CHUDPaused + 0x202);
 	}
+
+	// Turned off by the server in some scenes
+	state.isCrosshairEnabled = *(bool*)(GetHUDCrosshair() + 0x248);
 
 	return state;
 }
 
 static void RestoreHUDItemsState(const HUDItemsState& state)
 {
-	if (g_State.CHUDNavMarkerMgr != 0 && HUDNavMarkerMgrAddMarker && GUIStringSetSourceString)
+	if (CHUDNavMarkerMgr != 0 && HUDNavMarkerMgrAddMarker && GUIStringSetSourceString)
 	{
-		int rangeTexture = *(int*)(g_State.CHUDNavMarkerMgr + 0x1D4);
+		int rangeTexture = *(int*)(CHUDNavMarkerMgr + 0x1D4);
 		for (int navMarker : state.navMarkers)
 		{
-			HUDNavMarkerMgrAddMarker(g_State.CHUDNavMarkerMgr, navMarker);
+			HUDNavMarkerMgrAddMarker(CHUDNavMarkerMgr, navMarker);
 			GUIStringSetSourceString(navMarker + 0xF4, rangeTexture);
 		}
 
 		// ScaleChanged of the markers
-		auto scaleChanged = reinterpret_cast<void(__thiscall*)(int)>(MemoryHelper::ReadMemory<DWORD>(*(int*)g_State.CHUDNavMarkerMgr + 0x18));
-		scaleChanged(g_State.CHUDNavMarkerMgr);
+		auto scaleChanged = reinterpret_cast<void(__thiscall*)(int)>(MemoryHelper::ReadMemory<DWORD>(*(int*)CHUDNavMarkerMgr + 0x18));
+		scaleChanged(CHUDNavMarkerMgr);
 	}
 
 	std::vector<int> timers = FindHUDItems(reinterpret_cast<DWORD>(HUDTimerInit));
@@ -733,8 +682,92 @@ static void RestoreHUDItemsState(const HUDItemsState& state)
 	}
 
 	// Shown by its Init, only hidden once the game is unpaused
-	if (g_State.CHUDPaused != 0)
+	if (CHUDPaused != 0)
 	{
-		*(bool*)(g_State.CHUDPaused + 0x202) = state.isPausedVisible;
+		*(bool*)(CHUDPaused + 0x202) = state.isPausedVisible;
+	}
+
+	*(bool*)(GetHUDCrosshair() + 0x248) = state.isCrosshairEnabled;
+}
+
+static float GetMaxHUDCustomScalingFactor()
+{
+	float scalingFactor = std::max(1.0f, std::min(g_State.currentWidth / BASE_WIDTH, g_State.currentHeight / BASE_HEIGHT));
+
+	// Armor next to the slow-mo bar and flashlight above the health, in the 640x480 layout
+	return std::min(g_State.currentWidth / 640.0f * 1.07f, g_State.currentHeight / 480.0f * 1.38f) / scalingFactor;
+}
+
+static void UpdateHUDScaling()
+{
+	if (!HUDScaling && !EchoPatchMenu) return;
+
+	// Calculate the new scaling factor
+	g_State.scalingFactor = std::min(g_State.currentWidth / BASE_WIDTH, g_State.currentHeight / BASE_HEIGHT);
+
+	// Don't downscale the HUD
+	if (g_State.scalingFactor < 1.0f) g_State.scalingFactor = 1.0f;
+
+	// Do not change the scaling of the crosshair
+	g_State.scalingFactorCrosshair = g_State.scalingFactor;
+
+	// Apply custom scaling for the text
+	scalingFactorText = g_State.scalingFactor * SmallTextCustomScalingFactor;
+
+	// Apply custom scaling to calculated scaling
+	g_State.scalingFactor *= std::min(HUDCustomScalingFactor, GetMaxHUDCustomScalingFactor());
+
+	// Turned off in the EchoPatch menu
+	if (!HUDScaling)
+	{
+		g_State.scalingFactor = 1.0f;
+		g_State.scalingFactorCrosshair = 1.0f;
+		scalingFactorText = 1.0f;
+	}
+
+	// The scoreboard is sized in pixels, at most as large as it is at 640x480 so it stays on the screen
+	scalingFactorScores = std::min(scalingFactorText, std::min(g_State.currentWidth / 640.0f, g_State.currentHeight / 480.0f));
+
+	// Extraction Point doesn't scale the width of the messages by the X ratio
+	scalingFactorMessages = HUDScaling && g_State.CurrentFEARGame == FEARXP ? g_State.currentWidth / 640.0f : 1.0f;
+
+	// Scale the crosshair lines thickness, its dot on a locked target, the gap of its preview and the width of the pause message
+	if (g_State.crosshairThicknessAddr != 0 && g_State.pausedWidthAddr != 0)
+	{
+		float crosshairThickness = std::max(1.0f, std::round(g_State.scalingFactorCrosshair));
+		MemoryHelper::WriteMemory<float>(g_State.crosshairThicknessAddr, crosshairThickness);
+		MemoryHelper::WriteMemory<float>(crosshairLockedDotAddr, crosshairThickness);
+		MemoryHelper::WriteMemory<float>(crosshairLockedDotAddr + 5, crosshairThickness);
+		MemoryHelper::WriteMemory<float>(crosshairPreviewAddr, 8.0f * g_State.scalingFactorCrosshair);
+		MemoryHelper::WriteMemory<int>(g_State.pausedWidthAddr, static_cast<int>(std::lround(640 * g_State.scalingFactor)));
+	}
+
+	// Scale the bottom padding of the scoreboard frames, it holds the rows once their text is scaled
+	if (g_State.scoresPaddingAddr != 0)
+	{
+		MemoryHelper::WriteMemory<BYTE>(g_State.scoresPaddingAddr, static_cast<BYTE>(std::min(std::lround(16 * scalingFactorScores), 127L)));
+	}
+
+	// If the resolution is updated
+	if (CHUDMgr != 0)
+	{
+		bool isHUDVisible = *(bool*)(CHUDMgr + 0x8);
+		HUDItemsState hudItemsState = SaveHUDItemsState();
+
+		// Reinitialize the HUD
+		HUDTerminate(CHUDMgr);
+		HUDInit_Hook(CHUDMgr, 0);
+		HUDWeaponListReset(g_State.CHUDWeaponList);
+		HUDWeaponListUpdateTriggerNames(g_State.CHUDWeaponList);
+		HUDGrenadeListUpdateTriggerNames(g_State.CHUDGrenadeList);
+		HUDPausedInit(CHUDPaused);
+		updateHUD = true;
+
+		*(bool*)(CHUDMgr + 0x8) = isHUDVisible;
+		RestoreHUDItemsState(hudItemsState);
+
+		// Update the size of the crosshair
+		SetConsoleVariableFloat("CrosshairSize", g_State.crosshairSize * g_State.scalingFactorCrosshair);
+		SetConsoleVariableFloat("PerturbScale", GetPerturbScale());
 	}
 }

@@ -9,6 +9,8 @@ int(__cdecl* InitRenderer)() = nullptr;
 static const volatile uint8_t* s_rendererActive = nullptr;
 static bool isRestorePending = false;
 
+static bool isRendererKept = false;
+
 // ===========================
 // KeepRendererOnFocusLoss
 // ===========================
@@ -22,14 +24,18 @@ static HRESULT GetDeviceState()
 static int __cdecl FocusLostTermRenderer_Hook()
 {
     // Only shut down the renderer if the window is minimized or the device is lost
-    if (!IsIconic(g_State.hWnd) && GetDeviceState() == D3D_OK)
-        return 0;
+    isRendererKept = !IsIconic(g_State.hWnd) && GetDeviceState() == D3D_OK;
+    if (!isRendererKept)
+        return TermRenderer();
 
-    return TermRenderer();
+    // 'TermRenderer' shows the cursor as well, the game hides it again with the focus
+    while (ShowCursor(TRUE) < 0);
+    return 0;
 }
 
 static int __cdecl FocusGainedInitRenderer_Hook()
 {
+    isRendererKept = false;
     isRestorePending = false;
 
     // The device was kept, nothing to restore

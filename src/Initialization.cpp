@@ -2,9 +2,51 @@
 
 #include "Globals.cpp"
 #include "LAAPatcher.hpp"
-#include "CrashHandler.hpp"
 #include "Controller/Controller.hpp"
-#include "Controller/ControllerBindings.hpp"
+#include "Controller/ControllerBindings.cpp"
+#include "Engine/Console/ConsoleEnabled.cpp"
+#include "Engine/Display/AutoResolution.cpp"
+#include "Engine/Display/CustomFOV.cpp"
+#include "Engine/Display/FixDPIScaling.cpp"
+#include "Engine/DX12/DX12Mode.cpp"
+#include "Engine/Extra/DisablePunkBuster.cpp"
+#include "Engine/Extra/EnableCrashHandler.cpp"
+#include "Engine/Extra/LoadASIPlugins.cpp"
+#include "Engine/Extra/RedirectSaveFolder.cpp"
+#include "Engine/Fixes/CacheShaderValidation.cpp"
+#include "Engine/Fixes/CrashFixes.cpp"
+#include "Engine/Fixes/DisableRedundantHIDInit.cpp"
+#include "Engine/Fixes/FastVRAMDetection.cpp"
+#include "Engine/Fixes/FixAspectRatioBlur.cpp"
+#include "Engine/Fixes/FixHardwareCursor.cpp"
+#include "Engine/Fixes/FixKeyboardInputLanguage.cpp"
+#include "Engine/Fixes/FixMissingMP3Codec.cpp"
+#include "Engine/Fixes/FixNvidiaShadowCorruption.cpp"
+#include "Engine/Fixes/FixRAMDetection.cpp"
+#include "Engine/Fixes/FixSoundWindow.cpp"
+#include "Engine/Fixes/FixSoundWrapperLoading.cpp"
+#include "Engine/Fixes/FixTranslucentRendering.cpp"
+#include "Engine/Fixes/FixZFighting.cpp"
+#include "Engine/Fixes/HardwareVertexProcessing.cpp"
+#include "Engine/Fixes/HavokPhysicsFix.cpp"
+#include "Engine/Fixes/HighFPSFixes.cpp"
+#include "Engine/Fixes/KeepRendererOnFocusLoss.cpp"
+#include "Engine/Fixes/OptimizeSaveSpeed.cpp"
+#include "Engine/Fixes/ReduceTextureMemory.cpp"
+#include "Engine/Fixes/SoundFixes.cpp"
+#include "Engine/Fixes/WindowedFixes.cpp"
+#include "Engine/Graphics/ReducedMipMapBias.cpp"
+#include "Engine/Graphics/SSAAScale.cpp"
+#include "Engine/Misc/ConsoleVariableHook.cpp"
+#include "Engine/Misc/DeviceCreationHook.cpp"
+#include "Engine/Misc/InitRenderHook.cpp"
+#include "Engine/Misc/LoadGameDLLHook.cpp"
+#include "Engine/Misc/LoadSoundDriverHook.cpp"
+#include "Engine/Misc/MainLoop.cpp"
+#include "Engine/Misc/PresentationParametersHook.cpp"
+#include "Engine/Misc/PresentFrameHook.cpp"
+#include "Engine/Misc/TextureWrapperHook.cpp"
+#include "Engine/SkipIntro/SkipIntro.cpp"
 
 static bool isInit = false;
 
@@ -58,6 +100,7 @@ static void ReadConfig()
     HighResolutionVolumetricLights = IniHelper::ReadInteger("Graphics", "HighResolutionVolumetricLights", 1) == 1;
     NoLODBias = IniHelper::ReadInteger("Graphics", "NoLODBias", 1) == 1;
     SSAAScale = std::min(IniHelper::ReadFloat("Graphics", "SSAAScale", 1.0f), 4.0f);
+    if (SSAAScale <= 0.0f) SSAAScale = 1.0f;
     ReducedMipMapBias = IniHelper::ReadInteger("Graphics", "ReducedMipMapBias", 1) == 1;
     EnablePersistentWorldState = IniHelper::ReadInteger("Graphics", "EnablePersistentWorldState", 1) == 1;
     SavePersistentWorldState = IniHelper::ReadInteger("Graphics", "SavePersistentWorldState", 1) == 1;
@@ -150,6 +193,11 @@ static void ReadConfig()
         ForceBorderlessFullscreen = false;
     }
 
+    if (OverrideMaxFPS > 0.0f)
+    {
+        FPSLimitMenuOption = false;
+    }
+
     // Borderless fullscreen runs the device windowed
     if (ForceBorderlessFullscreen && !ForceWindowed)
     {
@@ -171,107 +219,6 @@ static void ReadConfig()
     if (g_State.CurrentFEARGame == FEARMP)
     {
         ConsoleEnabled = false;
-    }
-
-    if (SDLGamepadSupport)
-    {
-        ControllerBindings::ApplyAll();
-    }
-
-    if (HUDScaling || EchoPatchMenu)
-    {
-        g_State.textDataMap =
-        {
-            { "Default10", 0 },
-            { "Default12", 0 },
-            { "Default14", 0 },
-            { "Default16", 0 },
-            { "Default18", 0 },
-            { "Default24", 0 },
-            { "Default32", 0 },
-            { "EndCredits16", 0 },
-            { "EndCredits18", 0 },
-            { "Intro16", 0 },
-            { "Objective", 0 },
-            { "Training", 0 },
-
-            // HUD Entries
-            { "HUDActivate", 0 },
-            { "HUDActivateObject", 0 },
-            { "HUDAmmo", 0 },
-            { "HUDArmor", 0 },
-            { "HUDBuildVersion", 0 },
-            { "HUDChatInput", 2 },
-            { "HUDChatMessage", 2 },
-            { "HUDControlPoint", 0 },
-            { "HUDControlPointBar", 0 },
-            { "HUDControlPointList", 0 },
-            { "HUDCrosshair", 2 },
-            { "HUDCTFBaseEnemy", 0 },
-            { "HUDCTFBaseFriendly", 0 },
-            { "HUDCTFFlag", 0 },
-            { "HUDDamageDir", 0 },
-            { "HUDDebug", 0 },
-            { "HUDDecision", 0 },
-            { "HUDDialogue", 0 },
-            { "HUDDistance", 0 },
-            { "HUDEndRoundMessage", 0 },
-            { "HudEndRoundMessage", 0 },
-            { "HUDFocus", 0 },
-            { "HUDGameMessage", 2 },
-            { "HUDGear", 0 },
-            { "HUDGrenade", 0 },
-            { "HUDGrenadeList", 0 },
-            { "HUDHealth", 0 },
-            { "HUDObjective", 0 },
-            { "HUDPaused", 0 },
-            { "HUDPlayerList", 2 },
-            { "HUDRadio", 0 },
-            { "HUDRespawn", 0 },
-            { "HUDScoreDiff", 0 },
-            { "HUDScores", 3 },
-            { "HUDSpectator", 0 },
-            { "HUDSubtitle", 2 },
-            { "HUDSwap", 2 },
-            { "HUDTeamScoreControl", 0 },
-            { "HUDTeamScoreCTF", 0 },
-            { "HUDTeamScoreTDM", 0 },
-            { "HUDTimerMain", 0 },
-            { "HUDTimerSuddenDeath", 0 },
-            { "HUDTimerTeam0", 0 },
-            { "HUDTimerTeam1", 0 },
-            { "HUDTransmission", 0 },
-            { "HUDVote", 0 },
-            { "HUDWeapon", 0 }
-        };
-
-        // HUD
-        g_State.hudScalingRules =
-        {
-            {"HUDHealth",            {{"AdditionalPoint", "IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDDialogue",          {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDGrenadeList",       {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDWeapon",            {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDArmor",             {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDSwap",              {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactorText}},
-            {"HUDGear",              {{"AdditionalPoint", "IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDGrenade",           {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDAmmo",              {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDFlashlight",        {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
-            {"HUDSlowMo2",           {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
-            {"HUDActivateObject",    {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDDecision",          {{"IconSize", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDRadio",             {{"IconSize", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDCrosshair",         {{"TextOffset"}, &g_State.scalingFactorText}},
-            {"HUDCTFFlag",           {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
-            {"HUDCTFBaseFriendly",   {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
-            {"HUDCTFBaseEnemy",      {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
-            {"HUDControlPoint",      {{"IconSize", "IconOffset", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDControlPointBar",   {{"TextOffset"}, &g_State.scalingFactor}},
-            {"HUDRespawn",           {{"AdditionalPoint", "IconSize", "TextOffset"}, &g_State.scalingFactor}},
-            {"HUDVote",              {{"TextOffset"}, &g_State.scalingFactor}},
-            {"HUDDistance",          {{"IconSize", "IconOffset"}, &g_State.scalingFactor}},
-        };
     }
 
     // 10 slots max
@@ -345,8 +292,32 @@ static void ApplyLAAPatch()
     }
 }
 
+static bool IsAnsiPath(const wchar_t* path)
+{
+    BOOL isCharLost = FALSE;
+    WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, path, -1, nullptr, 0, nullptr, &isCharLost);
+    return !isCharLost;
+}
+
+// The game loads its DLLs from the temp folder with the ANSI functions of Windows
+static void FixTempFolder()
+{
+    wchar_t path[MAX_PATH] = {};
+    if (!GetTempPathW(MAX_PATH, path) || IsAnsiPath(path)) return;
+
+    // Windows makes no short name for every folder
+    if (!GetShortPathNameW(path, path, MAX_PATH) || !IsAnsiPath(path))
+    {
+        GetEnvironmentVariableW(L"ProgramData", path, MAX_PATH);
+    }
+
+    SetEnvironmentVariableW(L"TMP", path);
+}
+
 static void Init()
 {
+    FixTempFolder();
+
     HookHelper::BeginBatch();
 
     ReadConfig();
@@ -379,10 +350,10 @@ static void Init()
     ApplyDX12Mode();
 
     // Get the handle of the client as soon as it is loaded
-    ApplyClientHook();
+    ApplyLoadGameDLLHook();
 
     // Fixes
-    ApplyFixDirectInputFps();
+    ApplyDisableRedundantHIDInit();
     ApplyHighFPSFixes();
     ApplyHavokPhysicsFix();
     ApplyOptimizeSaveSpeed();
@@ -393,12 +364,11 @@ static void Init()
     ApplyFastVRAMDetection();
     ApplyFixRAMDetection();
     ApplyFixKeyboardInputLanguage();
-    ApplyFixSoundWindow();
-    ApplyFixMissingMP3Codec();
+    ApplyLoadSoundDriverHook();
     ApplySoundFixes();
     ApplyCrashFixes();
-    ApplyFixWindow();
-    ApplyWindowStylePerMode();
+    ApplyWindowedFixes();
+    ApplyInitRenderHook();
     ApplyKeepRendererOnFocusLoss();
     ApplyHardwareVertexProcessing();
     ApplyFixHardwareCursor();
@@ -420,16 +390,16 @@ static void Init()
     HookPresentFrame();
     ApplySkipIntroHook();
     ApplyConsoleVariableHook();
-    ApplySaveFolderRedirect();
+    ApplyRedirectSaveFolder();
     ApplyDisablePunkBuster();
     ApplyForceRenderMode();
-    ApplyDisableJoystick();
+    ApplyDisableJoystickInit();
     ApplyTextureWrapperHook();
     ApplyDeviceCreationHook();
 
     HookHelper::EndBatch();
 
-    ApplyASILoader();
+    ApplyLoadASIPlugins();
 }
 
 static HWND WINAPI CreateWindowExA_Hook(DWORD dwExStyle, LPCSTR lpClassName, LPCSTR lpWindowName, DWORD dwStyle, int X, int Y, int nWidth, int nHeight, HWND hWndParent, HMENU hMenu, HINSTANCE hInstance, LPVOID lpParam)

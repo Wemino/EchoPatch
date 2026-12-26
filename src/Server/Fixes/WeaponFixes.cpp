@@ -1,10 +1,10 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 static int grenadeRotatedToRestOffset = 0;
 static int grenadeRigidBodyOffset = 0;
-static DWORD grenadeLTServerAddr = 0;
 
 bool(__thiscall* GrenadeUpdate)(int) = nullptr;
 bool(__thiscall* GrenadeSetupRigidBody)(int) = nullptr;
@@ -18,7 +18,7 @@ static bool __fastcall GrenadeUpdate_Hook(int thisPtr, int)
     // A grenade saved in flight is loaded without its rigid body, the game then stops it in the air or moves it to an unset position
     if (!*(bool*)(thisPtr + grenadeRotatedToRestOffset) && !*(int*)(thisPtr + grenadeRigidBodyOffset))
     {
-        int ltServer = MemoryHelper::ReadMemory<int>(grenadeLTServerAddr);
+        int ltServer = EngineInterface::GetServer();
 
         // ILTServer::Physics
         int physics = reinterpret_cast<int(__thiscall*)(int)>((*(DWORD**)ltServer)[21])(ltServer);
@@ -51,7 +51,6 @@ static void ApplyWeaponFixesServerPatch()
         addr_GrenadeSetupRigidBody == 0)
         return;
 
-    grenadeLTServerAddr = MemoryHelper::ReadMemory<DWORD>(addr_GrenadeUpdate + 0xC);
     grenadeRotatedToRestOffset = MemoryHelper::ReadMemory<int>(addr_GrenadeUpdate + 0x20);
     grenadeRigidBodyOffset = MemoryHelper::ReadMemory<int>(addr_GrenadeSetupRigidBody + 0x10);
     GrenadeSetupRigidBody = reinterpret_cast<decltype(GrenadeSetupRigidBody)>(addr_GrenadeSetupRigidBody);

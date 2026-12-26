@@ -21,7 +21,7 @@ static char __fastcall LoadShader_Hook(void* thisPtr, int, const char* pFileName
     std::vector<bool>* previousShader = currentShader;
     size_t previousTechnique = currentTechnique;
 
-    currentShader = pFileName ? &validatedTechniques[pFileName] : nullptr;
+    currentShader = &validatedTechniques[pFileName];
     currentTechnique = 0;
 
     char result = LoadShader(thisPtr, pFileName, pDevice);

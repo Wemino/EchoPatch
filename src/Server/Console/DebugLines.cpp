@@ -1,8 +1,8 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Engine/Console/EngineInterfaces.cpp"
-#include "ConsoleMgr.hpp"
+#include "../../Core/EngineInterface.cpp"
+#include "../../Engine/Console/ConsoleMgr.cpp"
 
 using EngineInterface::Vector3;
 

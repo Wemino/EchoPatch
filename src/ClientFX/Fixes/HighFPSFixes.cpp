@@ -2,16 +2,6 @@
 
 #include "../../Globals.cpp"
 
-struct FlickerEntry
-{
-    double lastTime;
-    int value;
-};
-static std::unordered_map<int, FlickerEntry> flickerCache;
-static double flickerCachePruneTime = 0.0;
-static std::unordered_map<int, double> forkedLightningCache;
-static double forkedLightningCachePruneTime = 0.0;
-
 int(__cdecl* DynaLightRand)() = nullptr;
 void(__thiscall* EmitForkedBolts)(int) = nullptr;
 
@@ -21,23 +11,21 @@ void(__thiscall* EmitForkedBolts)(int) = nullptr;
 
 static int __cdecl DynaLightFlicker(int dynaLight)
 {
-    // Rolls a new flicker intensity once per 60 FPS frame, each light keeps its own roll
-    auto entry = flickerCache.try_emplace(dynaLight, FlickerEntry{ -1.0, 0 }).first;
-    if (IsTargetFrameDue(entry->second.lastTime))
-    {
-        entry->second.value = DynaLightRand();
-    }
-    int value = entry->second.value;
+    static std::unordered_map<int, int> rolls;
+    static double lastTime = 0.0;
 
-    // Forget lights that stopped updating
-    double currentTime = g_State.totalRealTime;
-    if (currentTime - flickerCachePruneTime > 1.0)
+    if (IsTargetFrameDue(lastTime))
     {
-        std::erase_if(flickerCache, [currentTime](const auto& cached) { return currentTime - cached.second.lastTime > 1.0; });
-        flickerCachePruneTime = currentTime;
+        rolls.clear();
     }
 
-    return value;
+    auto [entry, isNew] = rolls.try_emplace(dynaLight, 0);
+    if (isNew)
+    {
+        entry->second = DynaLightRand();
+    }
+
+    return entry->second;
 }
 
 // Replaces the rand call of the dynamic light flicker, the light is in esi
@@ -55,16 +43,9 @@ static __declspec(naked) void DynaLightRand_Hook()
 static void __fastcall EmitForkedBolts_Hook(int thisPtr, int)
 {
     // 'ChildEmissionProbability' is a chance per update for every main bolt
-    if (IsTargetFrameDue(forkedLightningCache.try_emplace(thisPtr, -1.0).first->second))
+    if (IsUpdateDue(thisPtr))
     {
         EmitForkedBolts(thisPtr);
-    }
-
-    double currentTime = g_State.totalRealTime;
-    if (currentTime - forkedLightningCachePruneTime > 1.0)
-    {
-        std::erase_if(forkedLightningCache, [currentTime](const auto& cached) { return currentTime - cached.second > 1.0; });
-        forkedLightningCachePruneTime = currentTime;
     }
 }
 

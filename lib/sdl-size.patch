@@ -1,0 +1,186 @@
+diff --git a/src/SDL_assert.c b/src/SDL_assert.c
+index f1f3da3..e9c2ece 100644
+--- a/src/SDL_assert.c
++++ b/src/SDL_assert.c
+@@ -196,6 +196,7 @@ static SDL_AssertState SDLCALL SDL_PromptAssertion(const SDL_AssertData *data, v
+         }
+     }
+ 
++#ifndef SDL_LEAN_AND_MEAN
+     // Leave fullscreen mode, if possible (scary!)
+     window = SDL_GetToplevelForKeyboardFocus();
+     if (window) {
+@@ -306,6 +307,7 @@ static SDL_AssertState SDLCALL SDL_PromptAssertion(const SDL_AssertData *data, v
+     if (window) {
+         SDL_RestoreWindow(window);
+     }
++#endif // !SDL_LEAN_AND_MEAN
+ 
+     if (message != stack_buf) {
+         SDL_free(message);
+diff --git a/src/SDL_internal.h b/src/SDL_internal.h
+index 4750093..515f43a 100644
+--- a/src/SDL_internal.h
++++ b/src/SDL_internal.h
+@@ -62,6 +62,12 @@
+ 
+ #include "SDL_build_config.h"
+ 
++// These two drivers do nothing unless their hint is set
++#ifdef SDL_LEAN_AND_MEAN
++#undef SDL_JOYSTICK_RAWINPUT
++#undef SDL_JOYSTICK_WGI
++#endif
++
+ #include "dynapi/SDL_dynapi.h"
+ 
+ #if SDL_DYNAMIC_API
+diff --git a/src/events/SDL_events.c b/src/events/SDL_events.c
+index be57317..676070b 100644
+--- a/src/events/SDL_events.c
++++ b/src/events/SDL_events.c
+@@ -917,6 +917,7 @@ int SDL_GetEventDescription(const SDL_Event *event, char *buf, int buflen)
+ 
+ static void SDL_LogEvent(const SDL_Event *event)
+ {
++#ifndef SDL_LEAN_AND_MEAN
+     if (!event) {
+         return;
+     }
+@@ -944,6 +945,7 @@ static void SDL_LogEvent(const SDL_Event *event)
+     if (buf[0]) {
+         SDL_Log("SDL EVENT: %s", buf);
+     }
++#endif // !SDL_LEAN_AND_MEAN
+ }
+ 
+ void SDL_StopEventLoop(void)
+diff --git a/src/joystick/SDL_gamepad.c b/src/joystick/SDL_gamepad.c
+index 71e5f37..735cc43 100644
+--- a/src/joystick/SDL_gamepad.c
++++ b/src/joystick/SDL_gamepad.c
+@@ -26,7 +26,11 @@
+ #include "SDL_joystick_c.h"
+ #include "SDL_steam_virtual_gamepad.h"
+ #include "SDL_gamepad_c.h"
++#ifdef SDL_LEAN_AND_MEAN
++#include "SDL_gamepad_db_packed.h"
++#else
+ #include "SDL_gamepad_db.h"
++#endif
+ #include "controller_type.h"
+ #include "usb_ids.h"
+ #include "hidapi/SDL_hidapi_flydigi.h"
+@@ -2993,16 +2997,52 @@ static bool SDL_GetGamepadMappingFilePath(char *path, size_t size)
+ /*
+  * Initialize the gamepad system, mostly load our DB of gamepad config mappings
+  */
++#ifdef SDL_LEAN_AND_MEAN
++// A byte below 128 starts that many literals plus one, others a match of 4 to 131 bytes with a 16-bit distance
++static char *SDL_UnpackGamepadMappings(void)
++{
++    const Uint8 *src = s_PackedGamepadMappings;
++    const Uint8 *end = src + sizeof(s_PackedGamepadMappings);
++    char *mappings = (char *)SDL_malloc(SDL_GAMEPAD_DB_SIZE);
++    char *dst = mappings;
++
++    while (mappings && src < end) {
++        int count = *src++;
++        if (count < 128) {
++            for (count++; count; count--) {
++                *dst++ = (char)*src++;
++            }
++        } else {
++            const char *match = dst - (src[0] | (src[1] << 8));
++            src += 2;
++            for (count -= 124; count; count--) {
++                *dst++ = *match++;
++            }
++        }
++    }
++    return mappings;
++}
++#endif
++
+ bool SDL_InitGamepadMappings(void)
+ {
+     char szGamepadMapPath[1024];
++#ifndef SDL_LEAN_AND_MEAN
+     int i = 0;
++#endif
+     const char *pMappingString = NULL;
+ 
+     SDL_AssertJoysticksLocked();
+ 
+     PushMappingChangeTracking();
+ 
++#ifdef SDL_LEAN_AND_MEAN
++    char *mappings = SDL_UnpackGamepadMappings();
++    for (pMappingString = mappings; pMappingString && *pMappingString; pMappingString += SDL_strlen(pMappingString) + 1) {
++        SDL_PrivateAddGamepadMapping(pMappingString, SDL_GAMEPAD_MAPPING_PRIORITY_DEFAULT);
++    }
++    SDL_free(mappings);
++#else
+     pMappingString = s_GamepadMappings[i];
+     while (pMappingString) {
+         SDL_PrivateAddGamepadMapping(pMappingString, SDL_GAMEPAD_MAPPING_PRIORITY_DEFAULT);
+@@ -3010,6 +3050,7 @@ bool SDL_InitGamepadMappings(void)
+         i++;
+         pMappingString = s_GamepadMappings[i];
+     }
++#endif
+ 
+     if (SDL_GetGamepadMappingFilePath(szGamepadMapPath, sizeof(szGamepadMapPath))) {
+         SDL_AddGamepadMappingsFromFile(szGamepadMapPath);
+diff --git a/src/stdlib/SDL_qsort.c b/src/stdlib/SDL_qsort.c
+index 45460f6..c10f676 100644
+--- a/src/stdlib/SDL_qsort.c
++++ b/src/stdlib/SDL_qsort.c
+@@ -538,7 +538,11 @@ static int SDLCALL qsort_non_r_bridge(void *userdata, const void *a, const void
+ 
+ void SDL_qsort(void *base, size_t nmemb, size_t size, SDL_CompareCallback compare)
+ {
++#ifdef SDL_LEAN_AND_MEAN
++    qsort(base, nmemb, size, compare);
++#else
+     SDL_qsort_r(base, nmemb, size, qsort_non_r_bridge, compare);
++#endif
+ }
+ 
+ // Don't use the C runtime for such a simple function, since we want to allow SDLCALL callbacks and userdata.
+diff --git a/src/stdlib/SDL_string.c b/src/stdlib/SDL_string.c
+index 415a731..5e3ba4e 100644
+--- a/src/stdlib/SDL_string.c
++++ b/src/stdlib/SDL_string.c
+@@ -30,7 +30,9 @@
+ 
+ #include "SDL_sysstdlib.h"
+ 
++#ifndef SDL_LEAN_AND_MEAN
+ #include "SDL_casefolding.h"
++#endif
+ 
+ #if defined(__SIZEOF_WCHAR_T__)
+ #define SDL_SIZEOF_WCHAR_T __SIZEOF_WCHAR_T__
+@@ -83,6 +85,7 @@ char *SDL_UCS4ToUTF8(Uint32 codepoint, char *dst)
+ // this expects `from` and `to` to be UTF-32 encoding!
+ int SDL_CaseFoldUnicode(Uint32 from, Uint32 *to)
+ {
++#ifndef SDL_LEAN_AND_MEAN
+     // !!! FIXME: since the hashtable is static, maybe we should binary
+     // !!! FIXME: search it instead of walking the whole bucket.
+ 
+@@ -150,6 +153,13 @@ int SDL_CaseFoldUnicode(Uint32 from, Uint32 *to)
+         }
+     }
+ 
++#else
++    if ((from >= 'A') && (from <= 'Z')) {
++        *to = 'a' + (from - 'A');
++        return 1;
++    }
++#endif
++
+     // Not found...there's no folding needed for this codepoint.
+     *to = from;
+     return 1;

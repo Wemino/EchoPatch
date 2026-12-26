@@ -59,5 +59,7 @@ static int __stdcall CreateVideoTexture_Hook(char* video_path, int a2)
 
 static void ApplySkipIntroHook()
 {
-    HookHelper::ApplyHook((void*)GetAddress(Addr::CreateVideoTexture), &CreateVideoTexture_Hook, (LPVOID*)&CreateVideoTexture, g_State.CurrentFEARGame == FEAR);
+    if (!SkipAllIntro && !SkipSierraIntro && !SkipMonolithIntro && !SkipWBGamesIntro && !SkipNvidiaIntro && !SkipTimegateIntro && !SkipDellIntro) return;
+
+    HookHelper::ApplyHook((void*)GetAddress(Addr::CreateVideoTexture), &CreateVideoTexture_Hook, (LPVOID*)&CreateVideoTexture);
 }

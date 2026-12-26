@@ -12,6 +12,8 @@ static constexpr int ModelObject = 1;
 static constexpr int LightObject = 3;
 static constexpr int CustomRenderObject = 6;
 
+static constexpr int AllTechniques = 15;
+
 struct SceneList
 {
     int allocator;
@@ -57,6 +59,16 @@ static void GetDepthRange(const float* viewPlane, const float* bounds, bool isBo
     maxDepth = depth + extent;
 }
 
+static bool IgnoresDepth(int object)
+{
+    int* material = *(int**)(object + 0xF0);
+    if (!material || !*material)
+        return false;
+
+    const char* shader = *(const char**)*material;
+    return strstr(shader, "additive_noz") || strstr(shader, "volshell");
+}
+
 static bool SplitScene(int view, SceneList* nodes, SceneList* objects, float nearSceneEnd)
 {
     nearNodes.clear();
@@ -94,7 +106,7 @@ static bool SplitScene(int view, SceneList* nodes, SceneList* objects, float nea
         int type = *(uint8_t*)(object + 0x57);
 
         // First person effects have their position in view space
-        if (type == CustomRenderObject && *(uint8_t*)(object + 0xF4) == 2)
+        if (type == CustomRenderObject && (*(uint8_t*)(object + 0xF4) == 2 || IgnoresDepth(object)))
         {
             nearObjects.push_back(object);
             continue;
@@ -143,9 +155,10 @@ static SceneList GetSceneList(std::vector<int>& items)
 static int __fastcall RenderScene_Hook(int thisPtr, int, int view, SceneList* sectors, SceneList* nodes, SceneList* objects, int variant)
 {
     bool isOrthographic = *(bool*)(view + 0x18);
+    int technique = *(uint8_t*)(view + 0x2E3);
 
     // The sky is drawn from other lists
-    if ((int)sectors != thisPtr || isOrthographic)
+    if ((int)sectors != thisPtr || isOrthographic || technique != AllTechniques)
         return RenderScene(thisPtr, view, sectors, nodes, objects, variant);
 
     float nearZ = *(float*)(view + 0x10);
@@ -203,5 +216,5 @@ static void ApplyFixZFighting()
     MemoryHelper::MakeCALL(addr_ClearSceneDepth, reinterpret_cast<uintptr_t>(&ClearSceneDepth_Hook));
     MemoryHelper::MakeNOP(addr_ClearSceneDepth + 5, 1);
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderScene), &RenderScene_Hook, (LPVOID*)&RenderScene, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderScene), &RenderScene_Hook, (LPVOID*)&RenderScene);
 }

@@ -19,18 +19,24 @@
     <ClCompile Include="..\include\imgui\imgui_widgets.cpp">
       <Filter>include\imgui</Filter>
     </ClCompile>
+    <ClCompile Include="..\include\minhook\src\buffer.c">
+      <Filter>include\minhook</Filter>
+    </ClCompile>
+    <ClCompile Include="..\include\minhook\src\hde\hde32.c">
+      <Filter>include\minhook</Filter>
+    </ClCompile>
+    <ClCompile Include="..\include\minhook\src\hook.c">
+      <Filter>include\minhook</Filter>
+    </ClCompile>
+    <ClCompile Include="..\include\minhook\src\trampoline.c">
+      <Filter>include\minhook</Filter>
+    </ClCompile>
     <ClCompile Include="..\src\Core\DInputProxy.cpp">
       <Filter>Core</Filter>
     </ClCompile>
     <ClCompile Include="..\src\dllmain.cpp" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\include\ConsoleMgr.hpp">
-      <Filter>include</Filter>
-    </ClInclude>
-    <ClInclude Include="..\include\FpsLimiter.hpp">
-      <Filter>include</Filter>
-    </ClInclude>
     <ClInclude Include="..\include\imgui\imconfig.h">
       <Filter>include\imgui</Filter>
     </ClInclude>
@@ -61,8 +67,8 @@
     <ClInclude Include="..\include\LAAPatcher.hpp">
       <Filter>include</Filter>
     </ClInclude>
-    <ClInclude Include="..\include\MinHook.hpp">
-      <Filter>include</Filter>
+    <ClInclude Include="..\include\minhook\MinHook.h">
+      <Filter>include\minhook</Filter>
     </ClInclude>
     <ClInclude Include="..\include\minimp3.h">
       <Filter>include</Filter>
@@ -84,6 +90,12 @@
       <Filter>Client\Console</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Controller\ButtonGlyphs.cpp">
+      <Filter>Client\Controller</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Controller\HideMouseCursor.cpp">
+      <Filter>Client\Controller</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Controller\RumbleEnabled.cpp">
       <Filter>Client\Controller</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Controller\SDLGamepadSupport.cpp">
@@ -111,6 +123,9 @@
       <Filter>Client\Extra</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\CrashFixes.cpp">
+      <Filter>Client\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Fixes\FixAspectRatioBlur.cpp">
       <Filter>Client\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp">
@@ -143,17 +158,44 @@
     <ClInclude Include="..\src\Client\Graphics\HighResolutionReflections.cpp">
       <Filter>Client\Graphics</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Client\Graphics\ScreenDisplayHook.hpp">
+    <ClInclude Include="..\src\Client\Graphics\SavePersistentWorldState.cpp">
       <Filter>Client\Graphics</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Client\Graphics\SSAAScale.cpp">
       <Filter>Client\Graphics</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Client\ScreenEchoPatchHook.hpp">
-      <Filter>Client</Filter>
+    <ClInclude Include="..\src\Client\Menu\DisplayMenu.cpp">
+      <Filter>Client\Menu</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Client\ScreenHelper.hpp">
-      <Filter>Client</Filter>
+    <ClInclude Include="..\src\Client\Menu\MenuOptions.cpp">
+      <Filter>Client\Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Menu\MenuPages.cpp">
+      <Filter>Client\Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Menu\MenuStrings.cpp">
+      <Filter>Client\Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Menu\ScreenHelper.cpp">
+      <Filter>Client\Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Misc\ClientFXHook.cpp">
+      <Filter>Client\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Misc\EnterWorldHook.cpp">
+      <Filter>Client\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Misc\OnGroundHook.cpp">
+      <Filter>Client\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Misc\ScreenDimsHook.cpp">
+      <Filter>Client\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Misc\SliderHook.cpp">
+      <Filter>Client\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Client\Misc\WindowProcHook.cpp">
+      <Filter>Client\Misc</Filter>
     </ClInclude>
     <ClInclude Include="..\src\ClientFX\ClientFX.hpp">
       <Filter>ClientFX</Filter>
@@ -161,7 +203,7 @@
     <ClInclude Include="..\src\ClientFX\ClientFXPatch.cpp">
       <Filter>ClientFX</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\ClientFX\Controller\Controller.cpp">
+    <ClInclude Include="..\src\ClientFX\Controller\RumbleEnabled.cpp">
       <Filter>ClientFX\Controller</Filter>
     </ClInclude>
     <ClInclude Include="..\src\ClientFX\Fixes\CrashFixes.cpp">
@@ -170,10 +212,10 @@
     <ClInclude Include="..\src\ClientFX\Fixes\EffectFixes.cpp">
       <Filter>ClientFX\Fixes</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\ClientFX\Fixes\FixTranslucentRenderingFX.cpp">
+    <ClInclude Include="..\src\ClientFX\Fixes\FixTranslucentRendering.cpp">
       <Filter>ClientFX\Fixes</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\ClientFX\Fixes\FixZFightingFX.cpp">
+    <ClInclude Include="..\src\ClientFX\Fixes\FixZFighting.cpp">
       <Filter>ClientFX\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\ClientFX\Fixes\HighFPSFixes.cpp">
@@ -185,13 +227,13 @@
     <ClInclude Include="..\src\Controller\Controller.hpp">
       <Filter>Controller</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Controller\ScreenJoystickHook.hpp">
-      <Filter>Controller</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Controller\ControllerBindings.hpp">
+    <ClInclude Include="..\src\Controller\ControllerBindings.cpp">
       <Filter>Controller</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Core\DInputProxy.hpp">
+      <Filter>Core</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Core\EngineInterface.cpp">
       <Filter>Core</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Console\ClassTicks.cpp">
@@ -200,7 +242,7 @@
     <ClInclude Include="..\src\Engine\Console\ConsoleEnabled.cpp">
       <Filter>Engine\Console</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Engine\Console\EngineInterfaces.cpp">
+    <ClInclude Include="..\src\Engine\Console\ConsoleMgr.cpp">
       <Filter>Engine\Console</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Display\AutoResolution.cpp">
@@ -210,9 +252,6 @@
       <Filter>Engine\Display</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Display\FixDPIScaling.cpp">
-      <Filter>Engine\Display</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Engine\Display\FixWindow.cpp">
       <Filter>Engine\Display</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Display\WindowStylePerMode.cpp">
@@ -239,13 +278,16 @@
     <ClInclude Include="..\src\Engine\DX12\DX12ShaderTranslator.cpp">
       <Filter>Engine\DX12</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Engine\Extra\ASILoader.cpp">
-      <Filter>Engine\Extra</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\Engine\Extra\DisablePunkBuster.cpp">
       <Filter>Engine\Extra</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Engine\Extra\SaveFolderRedirect.cpp">
+    <ClInclude Include="..\src\Engine\Extra\EnableCrashHandler.cpp">
+      <Filter>Engine\Extra</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Extra\LoadASIPlugins.cpp">
+      <Filter>Engine\Extra</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Extra\RedirectSaveFolder.cpp">
       <Filter>Engine\Extra</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\CacheShaderValidation.cpp">
@@ -254,7 +296,7 @@
     <ClInclude Include="..\src\Engine\Fixes\CrashFixes.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Engine\Fixes\DisableJoystick.cpp">
+    <ClInclude Include="..\src\Engine\Fixes\DisableRedundantHIDInit.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FastVRAMDetection.cpp">
@@ -263,13 +305,13 @@
     <ClInclude Include="..\src\Engine\Fixes\FixAspectRatioBlur.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Engine\Fixes\FixDirectInputFps.cpp">
-      <Filter>Engine\Fixes</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixKeyboardInputLanguage.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixMissingMP3Codec.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\FixSoundWrapperLoading.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixTranslucentRendering.cpp">
@@ -311,10 +353,19 @@
     <ClInclude Include="..\src\Engine\Fixes\SoundFixes.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\WindowedFixes.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Graphics\FpsLimiter.cpp">
+      <Filter>Engine\Graphics</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Graphics\MaxFPS.cpp">
       <Filter>Engine\Graphics</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Graphics\ReducedMipMapBias.cpp">
+      <Filter>Engine\Graphics</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Graphics\ScreenPass.cpp">
       <Filter>Engine\Graphics</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Graphics\SSAAResolve.cpp">
@@ -323,19 +374,28 @@
     <ClInclude Include="..\src\Engine\Graphics\SSAAScale.cpp">
       <Filter>Engine\Graphics</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Engine\Graphics\WindowedGamma.cpp">
-      <Filter>Engine\Graphics</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Engine\Misc\ClientHook.cpp">
-      <Filter>Engine\Misc</Filter>
-    </ClInclude>
     <ClInclude Include="..\src\Engine\Misc\ConsoleVariableHook.cpp">
       <Filter>Engine\Misc</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Misc\DeviceCreationHook.cpp">
       <Filter>Engine\Misc</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Misc\InitRenderHook.cpp">
+      <Filter>Engine\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Misc\LoadGameDLLHook.cpp">
+      <Filter>Engine\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Misc\LoadSoundDriverHook.cpp">
+      <Filter>Engine\Misc</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Misc\MainLoop.cpp">
+      <Filter>Engine\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Misc\PresentationParametersHook.cpp">
+      <Filter>Engine\Misc</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Misc\PresentFrameHook.cpp">
       <Filter>Engine\Misc</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Misc\TextureWrapperHook.cpp">
@@ -350,7 +410,7 @@
     <ClInclude Include="..\src\Server\Console\DebugLines.cpp">
       <Filter>Server\Console</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Server\Controller\Controller.cpp">
+    <ClInclude Include="..\src\Server\Controller\RumbleEnabled.cpp">
       <Filter>Server\Controller</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Server\Extra\DoorBashing.cpp">
@@ -386,6 +446,9 @@
     <ClInclude Include="..\src\Server\Graphics\EnablePersistentWorldState.cpp">
       <Filter>Server\Graphics</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Server\Graphics\SavePersistentWorldState.cpp">
+      <Filter>Server\Graphics</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Server\Misc\LocalPlayer.cpp">
       <Filter>Server\Misc</Filter>
     </ClInclude>
@@ -395,49 +458,7 @@
     <ClInclude Include="..\src\Server\ServerPatch.cpp">
       <Filter>Server</Filter>
     </ClInclude>
-    <ClInclude Include="..\src\Shaders\blur_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\depthoffield_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\feedback_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\feedbackblur_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\mirror_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\neon_outside_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\refract_additive_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\refract_blur_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\refract_dx9_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\refract_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\refract_thick_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\rigidshadowvolume_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\screeneffect_bleach_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\screeneffect_fxo.hpp">
-      <Filter>Shaders</Filter>
-    </ClInclude>
-    <ClInclude Include="..\src\Shaders\ShadowBlur_BlurBuffer_fxo.hpp">
+    <ClInclude Include="..\src\Shaders\shaders_fxo_lz4.hpp">
       <Filter>Shaders</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Shaders\ssaa_resolve_cso.hpp">
@@ -456,6 +477,12 @@
   <ItemGroup>
     <Filter Include="Client">
       <UniqueIdentifier>{19435d5b-c978-45a0-b0b2-c93f2cd33be8}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Client\Menu">
+      <UniqueIdentifier>{655263b8-5162-584e-ae03-1d29078d763c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Client\Misc">
+      <UniqueIdentifier>{2cf0be49-b7c5-5034-b16a-b220b4de1044}</UniqueIdentifier>
     </Filter>
     <Filter Include="ClientFX">
       <UniqueIdentifier>{a33519fe-ce3e-462e-9f4f-acfada2ad046}</UniqueIdentifier>
@@ -531,6 +558,9 @@
     </Filter>
     <Filter Include="include\imgui">
       <UniqueIdentifier>{ed403466-fe95-4ed9-9a05-bba46fc5373e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="include\minhook">
+      <UniqueIdentifier>{6f0c4b52-7d1e-4a83-9b46-2f5a8d3e1c70}</UniqueIdentifier>
     </Filter>
     <Filter Include="Server\Console">
       <UniqueIdentifier>{d2d0e37d-68ae-402b-b8b4-d82ff092aa43}</UniqueIdentifier>

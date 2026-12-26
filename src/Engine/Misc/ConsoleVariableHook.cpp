@@ -9,8 +9,39 @@ int(__stdcall* SetConsoleVariableFloat)(const char*, float) = nullptr;
 // The arms and the weapon of CustomFOV are drawn nearer to the camera
 static constexpr float CUSTOM_FOV_NEAR_Z = 1.5f;
 
+// The collision of the camera keeps 12 units to walls
+static constexpr float CAMERA_WALL_DISTANCE = 11.9f;
+
 // The stock 320x240 slice buffer and 128x128 shadow map are sized for 480 lines
 static constexpr float VOLUMETRIC_LIGHT_BASE_HEIGHT = 480.0f;
+
+struct ConsoleVariable
+{
+    const char* name;
+    float* value;
+};
+
+// Values asked by the game, the EchoPatch menu goes back to them
+static const ConsoleVariable gameVariables[] =
+{
+    { "ModelLODDistanceScale",     &g_State.modelLODDistanceScale },
+    { "CameraFirstPersonLODBias",  &g_State.cameraFirstPersonLODBias },
+    { "CrosshairSize",             &g_State.crosshairSize },
+    { "PerturbScale",              &g_State.perturbScale },
+    { "UseTextScaling",            &g_State.useTextScaling },
+    { "VolumetricLightSliceRes",   &g_State.volumetricLightSliceRes },
+    { "VolumetricLightShadowSize", &g_State.volumetricLightShadowSize },
+};
+
+static const ConsoleVariable gamepadVariables[] =
+{
+    { "GPadAimSensitivity",    &GPadAimSensitivity },
+    { "GPadAimEdgeThreshold",  &GPadAimEdgeThreshold },
+    { "GPadAimEdgeAccelTime",  &GPadAimEdgeAccelTime },
+    { "GPadAimEdgeDelayTime",  &GPadAimEdgeDelayTime },
+    { "GPadAimEdgeMultiplier", &GPadAimEdgeMultiplier },
+    { "GPadAimAspectRatio",    &GPadAimAspectRatio },
+};
 
 static float GetCameraOffset(float fov)
 {
@@ -37,9 +68,23 @@ static float GetCameraOffset(float fov)
     return data[i][1] + t * (data[i + 1][1] - data[i][1]);
 }
 
-static float GetNearZ(float nearZ)
+static float GetNearZ()
 {
-    return CustomFOV > DEFAULT_FOV && g_State.isWeaponInHand ? std::min(nearZ, CUSTOM_FOV_NEAR_Z) : nearZ;
+    if (CustomFOV <= DEFAULT_FOV)
+        return DEFAULT_NEAR_Z;
+
+    if (g_State.isWeaponInHand)
+        return CUSTOM_FOV_NEAR_Z;
+
+    float tanY = tanf(CustomFOV * 0.5f * DEGREES_TO_RADIANS);
+    float tanX = tanY * g_State.displayWidth / g_State.displayHeight;
+    return std::min(DEFAULT_NEAR_Z, CAMERA_WALL_DISTANCE / sqrtf(1.0f + tanX * tanX + tanY * tanY));
+}
+
+static float GetPerturbScale()
+{
+    float scale = HUDScaling ? g_State.perturbScale * g_State.scalingFactorCrosshair : g_State.perturbScale;
+    return CustomFOV > DEFAULT_FOV ? scale * tanf(DEFAULT_FOV * 0.5f * DEGREES_TO_RADIANS) / tanf(CustomFOV * 0.5f * DEGREES_TO_RADIANS) : scale;
 }
 
 static float GetVolumetricLightResolution(float resolution)
@@ -47,197 +92,95 @@ static float GetVolumetricLightResolution(float resolution)
     return resolution * std::max(static_cast<float>(g_State.displayHeight), VOLUMETRIC_LIGHT_BASE_HEIGHT) / VOLUMETRIC_LIGHT_BASE_HEIGHT;
 }
 
-static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float fValue)
+static float* FindVariable(const ConsoleVariable* variables, size_t count, const char* name)
 {
-    switch (pszVarName[0])
+    for (size_t i = 0; i < count; i++)
     {
-        case 'A':  // AntiAliasFSOverSample
-        {
-            if (SSAAScale == 1.0f && !EchoPatchMenu) break;
-
-            if (strcmp(pszVarName, "AntiAliasFSOverSample") == 0)
-            {
-                g_State.antiAliasFSOverSample = fValue;
-
-                if (SSAAScale != 1.0f)
-                    fValue = 0.0f;
-            }
-            break;
-        }
-
-        case 'G':  // GPad*
-        {
-            if (!SDLGamepadSupport) break;
-
-            if (strcmp(pszVarName, "GPadAimSensitivity") == 0)
-            {
-                fValue = GPadAimSensitivity;
-            }
-            else if (strcmp(pszVarName, "GPadAimEdgeThreshold") == 0)
-            {
-                fValue = GPadAimEdgeThreshold;
-            }
-            else if (strcmp(pszVarName, "GPadAimEdgeAccelTime") == 0)
-            {
-                fValue = GPadAimEdgeAccelTime;
-            }
-            else if (strcmp(pszVarName, "GPadAimEdgeDelayTime") == 0)
-            {
-                fValue = GPadAimEdgeDelayTime;
-            }
-            else if (strcmp(pszVarName, "GPadAimEdgeMultiplier") == 0)
-            {
-                fValue = GPadAimEdgeMultiplier;
-            }
-            else if (strcmp(pszVarName, "GPadAimAspectRatio") == 0)
-            {
-                fValue = GPadAimAspectRatio;
-            }
-            break;
-        }
-
-        case 'M':  // ModelLODDistanceScale, MouseInvertY
-        {
-            if (!NoLODBias && !SDLGamepadSupport && !EchoPatchMenu) break;
-
-            if (strcmp(pszVarName, "ModelLODDistanceScale") == 0)
-            {
-                g_State.modelLODDistanceScale = fValue;
-
-                if (NoLODBias && fValue > 0.0f)
-                    fValue = 0.003f;
-            }
-            else if (SDLGamepadSupport && strcmp(pszVarName, "MouseInvertY") == 0)
-            {
-                SetGyroInvertY(fValue == 1.0f);
-            }
-            break;
-        }
-
-        case 'C':  // CameraFirstPersonLODBias, CrosshairSize, CheckPointOptimizeVideoMemory, CameraAttachedOffsetZ
-        {
-            if (!NoLODBias && !HUDScaling && !OptimizeSaveSpeed && CustomFOV == 0.0f && !EchoPatchMenu) break;
-
-            if (strcmp(pszVarName, "CameraFirstPersonLODBias") == 0)
-            {
-                g_State.cameraFirstPersonLODBias = fValue;
-
-                if (NoLODBias)
-                    fValue = 0.0f;
-            }
-            else if (strcmp(pszVarName, "CrosshairSize") == 0)
-            {
-                g_State.crosshairSize = fValue;
-
-                if (HUDScaling)
-                    fValue *= g_State.scalingFactorCrosshair;
-            }
-            else if (OptimizeSaveSpeed && strcmp(pszVarName, "CheckPointOptimizeVideoMemory") == 0)
-            {
-                fValue = 0.0f;
-            }
-            else if (CustomFOV != 0.0f && strcmp(pszVarName, "CameraAttachedOffsetZ") == 0)
-            {
-                fValue = g_State.CurrentFEARGame == FEARMP ? GetCameraOffset(CustomFOV) : 0.0f;
-            }
-            break;
-        }
-
-        case 'F':  // FovY*
-        {
-            if (CustomFOV == 0.0f) break;
-
-            if (strcmp(pszVarName, "FovY") == 0 || strcmp(pszVarName, "FovYWidescreen") == 0)
-            {
-                fValue = CustomFOV;
-            }
-            break;
-        }
-
-        case 'N':  // NearZ
-        {
-            if (CustomFOV == 0.0f && !EchoPatchMenu) break;
-
-            if (strcmp(pszVarName, "NearZ") == 0)
-            {
-                fValue = GetNearZ(fValue);
-            }
-            break;
-        }
-
-        case 'S':  // StreamResources
-        {
-            if (!ForceWindowed) break;
-
-            if (strcmp(pszVarName, "StreamResources") == 0)
-            {
-                SetConsoleVariableFloat("Windowed", 1.0f);
-                ForceWindowed = false;
-            }
-            break;
-        }
-
-        case 'P':  // Performance_Screen*, PerturbScale
-        {
-            if (!(g_State.isInAutoDetect && AutoResolution != 0) && !HUDScaling && !EchoPatchMenu) break;
-
-            if (g_State.isInAutoDetect && AutoResolution != 0)
-            {
-                if (strcmp(pszVarName, "Performance_ScreenHeight") == 0)
-                {
-                    fValue = static_cast<float>(g_State.screenHeight);
-                }
-                else if (strcmp(pszVarName, "Performance_ScreenWidth") == 0)
-                {
-                    fValue = static_cast<float>(g_State.screenWidth);
-                }
-            }
-            if (strcmp(pszVarName, "PerturbScale") == 0)
-            {
-                g_State.perturbScale = fValue;
-
-                if (HUDScaling)
-                    fValue *= g_State.scalingFactorCrosshair;
-            }
-            break;
-        }
-
-        case 'U':  // UseTextScaling
-        {
-            if (!HUDScaling && !EchoPatchMenu) break;
-
-            if (strcmp(pszVarName, "UseTextScaling") == 0)
-            {
-                g_State.useTextScaling = fValue;
-
-                if (HUDScaling)
-                    fValue = 0.0f;
-            }
-            break;
-        }
-
-        case 'V':  // VolumetricLightSliceRes, VolumetricLightShadowSize
-        {
-            if (!HighResolutionVolumetricLights) break;
-
-            if (strcmp(pszVarName, "VolumetricLightSliceRes") == 0)
-            {
-                g_State.volumetricLightSliceRes = fValue;
-                fValue = GetVolumetricLightResolution(fValue);
-            }
-            else if (strcmp(pszVarName, "VolumetricLightShadowSize") == 0)
-            {
-                g_State.volumetricLightShadowSize = fValue;
-                fValue = GetVolumetricLightResolution(fValue);
-            }
-            break;
-        }
+        if (strcmp(variables[i].name, name) == 0)
+            return variables[i].value;
     }
 
-    return SetConsoleVariableFloat(pszVarName, fValue);
+    return nullptr;
+}
+
+static float ReplaceValue(const char* name, float value)
+{
+    auto is = [name](const char* other) { return strcmp(name, other) == 0; };
+
+    if (NoLODBias && is("ModelLODDistanceScale"))
+        return value > 0.0f ? 0.003f : value;
+
+    // Above 90 degrees the tangents of the zoom give values up to several thousand
+    if (CustomFOV > 90.0f && is("ModelLODDistanceScale"))
+        return std::min(value, 1.0f);
+
+    if (NoLODBias && is("CameraFirstPersonLODBias"))
+        return 0.0f;
+
+    if (HUDScaling && is("CrosshairSize"))
+        return value * g_State.scalingFactorCrosshair;
+
+    if (HUDScaling && is("UseTextScaling"))
+        return 0.0f;
+
+    if (is("PerturbScale"))
+        return GetPerturbScale();
+
+    if (OptimizeSaveSpeed && is("CheckPointOptimizeVideoMemory"))
+        return 0.0f;
+
+    if (InfiniteFlashlight && is("FlashlightBattery"))
+        return 0.0f;
+
+    if (DisableLetterbox && is("LetterBoxDisabled"))
+        return 1.0f;
+
+    if (EnablePersistentWorldState && (is("ShellMinLifetime") || is("ShellMaxLifetime")))
+        return FLT_MAX;
+
+    if (HighResolutionVolumetricLights && (is("VolumetricLightSliceRes") || is("VolumetricLightShadowSize")))
+        return GetVolumetricLightResolution(value);
+
+    if (CustomFOV != 0.0f && (is("FovY") || is("FovYWidescreen")))
+        return CustomFOV;
+
+    if (CustomFOV != 0.0f && is("CameraAttachedOffsetZ"))
+        return g_State.CurrentFEARGame == FEARMP ? GetCameraOffset(CustomFOV) : 0.0f;
+
+    bool isAutoResolution = g_State.isInAutoDetect && AutoResolution != 0;
+    if (isAutoResolution && is("Performance_ScreenWidth"))
+        return static_cast<float>(g_State.screenWidth);
+
+    if (isAutoResolution && is("Performance_ScreenHeight"))
+        return static_cast<float>(g_State.screenHeight);
+
+    float* gamepadValue = SDLGamepadSupport ? FindVariable(gamepadVariables, std::size(gamepadVariables), name) : nullptr;
+    return gamepadValue ? *gamepadValue : value;
+}
+
+static int __stdcall SetConsoleVariableFloat_Hook(const char* pszVarName, float fValue)
+{
+    float* gameValue = FindVariable(gameVariables, std::size(gameVariables), pszVarName);
+    if (gameValue)
+    {
+        *gameValue = fValue;
+    }
+
+    if (SDLGamepadSupport && strcmp(pszVarName, "MouseInvertY") == 0)
+    {
+        SetGyroInvertY(fValue == 1.0f);
+    }
+
+    if (ForceWindowed && strcmp(pszVarName, "StreamResources") == 0)
+    {
+        SetConsoleVariableFloat("Windowed", 1.0f);
+        ForceWindowed = false;
+    }
+
+    return SetConsoleVariableFloat(pszVarName, ReplaceValue(pszVarName, fValue));
 }
 
 static void ApplyConsoleVariableHook()
 {
-    HookHelper::ApplyHook((void*)GetAddress(Addr::SetConsoleVariableFloat), &SetConsoleVariableFloat_Hook, (LPVOID*)&SetConsoleVariableFloat, g_State.IsOriginalGame());
+    HookHelper::ApplyHook((void*)GetAddress(Addr::SetConsoleVariableFloat), &SetConsoleVariableFloat_Hook, (LPVOID*)&SetConsoleVariableFloat);
 }

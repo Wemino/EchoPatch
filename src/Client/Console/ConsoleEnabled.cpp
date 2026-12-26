@@ -1,11 +1,9 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
-#include "ConsoleMgr.hpp"
+#include "../Client.cpp"
+
+static bool wasInputDisabled = false;
 
 // =======================
 // ConsoleEnabled
@@ -13,7 +11,7 @@
 
 static void __stdcall SetInputState_Hook(bool bAllowInput)
 {
-	g_State.wasInputDisabled = !bAllowInput;
+	wasInputDisabled = !bAllowInput;
 
 	if (g_State.isConsoleOpen)
 	{
@@ -47,7 +45,7 @@ static bool OnConsoleStateChanged(bool open)
 	else
 	{
 		// Keys pressed while typing don't trigger commands until they are released
-		SetInputState(!g_State.wasInputDisabled);
+		SetInputState(!wasInputDisabled);
 		ClearHeldCommands();
 	}
 

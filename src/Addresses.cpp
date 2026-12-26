@@ -13,6 +13,7 @@ enum class Addr
 	TimerListUpdate,
 	TimerUpdate,
 	SoundVelocityFrameTime,
+	ShadowOutlineStep,
 
 	// HavokPhysicsFix
 	PhysicsSimUpdate,
@@ -31,20 +32,15 @@ enum class Addr
 	ObjectMarkAttachmentsDirty,
 
 	// OptimizeSaveSpeed
-	FileWrite,
-	FileOpen,
-	FileSeek,
-	FileSeekEnd,
-	FileTell,
-	FileClose,
-	FileGetSize,
-	FileIsEOF,
-	FileDestructor,
+	SaveObjects,
 
 	// FixNvidiaShadowCorruption
 	DrawMeshBatch,
 	RendererDevice,
 	DisablePrimitiveRendering,
+
+	// LoadSoundDriverHook
+	LoadSoundDriver,
 
 	// FixAspectRatioBlur
 	GetShaderFile,
@@ -138,6 +134,9 @@ enum class Addr
 	// WindowStylePerMode
 	InitRender,
 
+	// DisplayModeMenuOption
+	WriteConfigFileFields,
+
 	// DisablePunkBuster
 	PunkBusterRet,
 	PunkBusterZero,
@@ -217,6 +216,7 @@ namespace
 		/* TimerListUpdate                  */ {  0x19DF0,  0x19F10,  0x260F0,  0x262C0 },
 		/* TimerUpdate                      */ {  0x19E20,  0x19F40,  0x26120,  0x262F0 },
 		/* SoundVelocityFrameTime           */ {  0x6AFF9,  0x6B119,  0x910E9,  0x91E19 },
+		/* ShadowOutlineStep                */ {      0x0,      0x0,  0x4CF16,  0x4D2B6 },
 
 		// HavokPhysicsFix
 		/* PhysicsSimUpdate                 */ {  0x4D100,  0x4D220,  0x6B330,  0x6BFA0 },
@@ -235,20 +235,15 @@ namespace
 		/* ObjectMarkAttachmentsDirty       */ {  0x29220,  0x29340,  0x3B240,  0x3B420 },
 
 		// OptimizeSaveSpeed
-		/* FileWrite                        */ {  0x1C670,  0x1C790,  0x29720,  0x29900 },
-		/* FileOpen                         */ {  0x1C810,  0x1C930,  0x298F0,  0x29AD0 },
-		/* FileSeek                         */ {  0x1C6B0,  0x1C7D0,  0x29760,  0x29940 },
-		/* FileSeekEnd                      */ {  0x1C6E0,  0x1C800,  0x29790,  0x29970 },
-		/* FileTell                         */ {  0x1C700,  0x1C820,  0x297B0,  0x29990 },
-		/* FileClose                        */ {  0x1C7A0,  0x1C8C0,  0x29850,  0x29A30 },
-		/* FileGetSize                      */ {  0x1C750,  0x1C870,  0x29800,  0x299E0 },
-		/* FileIsEOF                        */ {  0x1C850,  0x1C970,  0x29930,  0x29B10 },
-		/* FileDestructor                   */ {  0x1C7D0,  0x1C8F0,  0x298B0,  0x29A90 },
+		/* SaveObjects                      */ {  0x5D7C0,      0x0,  0x81400,  0x82140 },
 
 		// FixNvidiaShadowCorruption
 		/* DrawMeshBatch                    */ { 0x1123C0, 0x1124E0, 0x1B5BB0, 0x1B7120 },
 		/* RendererDevice                   */ { 0x176FF0, 0x176FF0, 0x21BFD0, 0x21E010 },
 		/* DisablePrimitiveRendering        */ { 0x16D964, 0x16D964, 0x212F34, 0x214F44 },
+
+		// LoadSoundDriverHook
+		/* LoadSoundDriver                  */ {  0x23B50,  0x23C70,  0x33830,  0x33A10 },
 
 		// FixAspectRatioBlur
 		/* GetShaderFile                    */ { 0x111700, 0x111820, 0x1B4770, 0x1B5DF0 },
@@ -342,6 +337,9 @@ namespace
 		// WindowStylePerMode
 		/* InitRender                       */ {  0x844F0,  0x84610,  0xB8EC0,  0xB9F10 },
 
+		// DisplayModeMenuOption
+		/* WriteConfigFileFields            */ {   0x9B10,   0x9B10,  0x10910,  0x10B50 },
+
 		// DisablePunkBuster
 		/* PunkBusterRet                    */ { 0x139B60, 0x139C80, 0x17CDB0, 0x17E2E0 },
 		/* PunkBusterZero                   */ { 0x16EAEC, 0x16EAEC, 0x211B34, 0x213B44 },
@@ -393,7 +391,7 @@ namespace
 
 		// ConsoleDebugTools
 		/* Console_ClientInterface          */ { 0x16A2A8,      0x0, 0x20E2E0, 0x2102E0 },
-		/* Console_ServerInterface          */ { 0x16BCF8,      0x0, 0x20FD30, 0x211D38 },
+		/* Console_ServerInterface          */ { 0x16BCF8, 0x16BCF8, 0x20FD30, 0x211D38 },
 		/* Console_ClientCommon             */ { 0x169F60,      0x0, 0x20DF98, 0x20FF98 },
 		/* Console_UpdateObject             */ {  0x573E0,      0x0,  0x79900,  0x7A590 },
 

@@ -27,7 +27,7 @@ static int __stdcall CreateTextureWrapper_Hook(DWORD* a1, int a2, int a3)
     {
         const char* path = reinterpret_cast<const char*>(a3);
 
-        if (isReloadingTextures ? IsSharpTexturePath(path) : isLoadingWorld && TextureHelper::ShouldKeepSharp(path))
+        if (IsSharpTexturePath(path) || (isLoadingWorld && ShouldKeepSharp(path)))
         {
             MarkSharpTexture(*reinterpret_cast<void**>(result), path);
         }
@@ -38,12 +38,8 @@ static int __stdcall CreateTextureWrapper_Hook(DWORD* a1, int a2, int a3)
 
 static int __fastcall DestroyTextureWrapper_Hook(int* thisPtr, int, int* a2)
 {
-    if (a2)
-    {
-        UnmarkSharpTexture(reinterpret_cast<void*>(*a2));
-        ForgetVideoMemoryTexture(a2);
-    }
-
+    UnmarkSharpTexture(reinterpret_cast<void*>(*a2));
+    ForgetVideoMemoryTexture(a2);
     return DestroyTextureWrapper(thisPtr, a2);
 }
 

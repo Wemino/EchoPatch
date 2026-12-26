@@ -1,16 +1,12 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
+#include "../Client.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 static int actionAnimationThreshold = 0;
 static int pUpperAnimationContext = 0;
 static bool fireAnimationInterceptionDisabled = false;
-static bool requestNextWeapon = false;
-static bool requestPreviousWeapon = false;
 static bool isFireHeldFromTurret = false;
 static DWORD getAnimationPropertyOffset = 0;
 static int kAP_ACT_Select_Id = 0;
@@ -93,159 +89,47 @@ static bool __fastcall InitAnimations_Hook(DWORD* thisPtr, int)
 	return res;
 }
 
-static void __fastcall NextWeapon_Hook(DWORD* thisPtr, int)
+static uint8_t __fastcall GetNextWeaponSlot(int playerStats, int, int hWeapon)
 {
-	requestNextWeapon = true;
-	NextWeapon(thisPtr);
-	requestNextWeapon = false;
+	int slotCount = *reinterpret_cast<uint8_t*>(playerStats + 0x40);
+	const int* slots = *reinterpret_cast<const int**>(playerStats + 0xB4);
+
+	int currentSlot = hWeapon ? static_cast<int>(std::find(slots, slots + slotCount, hWeapon) - slots) : slotCount;
+	int offset = currentSlot < slotCount ? currentSlot : -1;
+
+	for (int i = 1; i <= slotCount; i++)
+	{
+		int slot = (offset + i) % slotCount;
+		if (slots[slot])
+			return static_cast<uint8_t>((slot + slotCount - 1) % slotCount);
+	}
+
+	return 0xFF;
 }
 
-static void __fastcall PreviousWeapon_Hook(DWORD* thisPtr, int)
+static uint8_t __fastcall GetPreviousWeaponSlot(int playerStats, int, int hWeapon)
 {
-	requestPreviousWeapon = true;
-	PreviousWeapon(thisPtr);
-	requestPreviousWeapon = false;
-}
+	int slotCount = *reinterpret_cast<uint8_t*>(playerStats + 0x40);
+	const int* slots = *reinterpret_cast<const int**>(playerStats + 0xB4);
 
-static uint8_t __fastcall GetWeaponSlot_Hook(int thisPtr, int, int weaponHandle)
-{
-	// If we're not switching weapons, just call the original
-	if (!requestNextWeapon && !requestPreviousWeapon)
+	int currentSlot = hWeapon ? static_cast<int>(std::find(slots, slots + slotCount, hWeapon) - slots) : slotCount;
+	int offset = currentSlot < slotCount ? currentSlot : 0;
+
+	for (int i = 1; i <= slotCount; i++)
 	{
-		return GetWeaponSlot(thisPtr, weaponHandle);
+		int slot = (offset + slotCount - i) % slotCount;
+		if (slots[slot])
+			return static_cast<uint8_t>(slot + 1);
 	}
 
-	// Read the total number of slots and the pointer to the slot array
-	uint8_t slotCount = *reinterpret_cast<uint8_t*>(thisPtr + 0x40);
-	uint32_t* slotArray = *reinterpret_cast<uint32_t**>(thisPtr + 0xB4);
-
-	// Find the index of the currently held weapon in the slot array
-	int currentSlot = -1;
-	for (int i = 0; i < slotCount; ++i)
-	{
-		if (slotArray[i] == static_cast<uint32_t>(weaponHandle))
-		{
-			currentSlot = i;
-			break;
-		}
-	}
-
-	// Not holding a weapon?
-	if (currentSlot < 0)
-	{
-		if (requestNextWeapon)
-		{
-			// Position just before the first non-empty slot
-			for (int i = 0; i < slotCount; i++)
-			{
-				if (slotArray[i] != 0)
-					return static_cast<uint8_t>(i - 1);
-			}
-		}
-
-		if (requestPreviousWeapon)
-		{
-			// Position just after the last non-empty slot
-			for (int i = slotCount - 1; i >= 0; i--)
-			{
-				if (slotArray[i] != 0)
-					return static_cast<uint8_t>(i + 1);
-			}
-		}
-
-		// No weapons at all
-		return 0xFF;
-	}
-
-	// NextWeapon()
-	if (requestNextWeapon)
-	{
-		int nextIndex = currentSlot + 1;
-
-		// Skip over empty slots
-		while (nextIndex < slotCount && slotArray[nextIndex] == 0)
-		{
-			nextIndex++;
-		}
-
-		// If we've run past the end, handle wrapping for original game
-		if (nextIndex >= slotCount)
-		{
-			if (g_State.IsOriginalGame())
-			{
-				// find first real slot
-				int firstReal = -1;
-				for (int j = 0; j < slotCount; j++)
-				{
-					if (slotArray[j] != 0)
-					{
-						firstReal = j;
-						break;
-					}
-				}
-				if (firstReal >= 0)
-					return static_cast<uint8_t>(firstReal - 1);
-			}
-			// For XP/XP2 or if no real slots found, let the engine handle wrapping
-			return static_cast<uint8_t>(currentSlot);
-		}
-
-		// If we've landed on a real slot, return the previous index for selection
-		if (slotArray[nextIndex] != 0)
-		{
-			return static_cast<uint8_t>(nextIndex - 1);
-		}
-	}
-
-	// PreviousWeapon()
-	if (requestPreviousWeapon)
-	{
-		int prevIndex = currentSlot - 1;
-
-		// Skip over empty slots
-		while (prevIndex >= 0 && slotArray[prevIndex] == 0)
-		{
-			prevIndex--;
-		}
-
-		// If we've run before the beginning, handle wrapping for original game
-		if (prevIndex < 0)
-		{
-			if (g_State.IsOriginalGame())
-			{
-				// find last real slot
-				int lastReal = -1;
-				for (int j = slotCount - 1; j >= 0; j--)
-				{
-					if (slotArray[j] != 0)
-					{
-						lastReal = j;
-						break;
-					}
-				}
-				if (lastReal >= 0)
-					return static_cast<uint8_t>(lastReal + 1);
-			}
-			// For XP/XP2 or if no real slots found, let the engine handle wrapping
-			return static_cast<uint8_t>(slotCount);
-		}
-
-		// If we've landed on a real slot, return the next index for selection
-		if (slotArray[prevIndex] != 0)
-		{
-			return static_cast<uint8_t>(prevIndex + 1);
-		}
-	}
-
-	// Fallback: return the actual current slot index
-	return static_cast<uint8_t>(currentSlot);
+	return 0xFF;
 }
 
 static bool __fastcall CanFireWeapon_Hook(int thisPtr, int)
 {
 	// BC_CFLG_FIRING in the control flags of m_pMoveMgr, set by the button itself
 	int moveMgr = *(int*)(thisPtr + 0x14);
-	bool isFireHeld = moveMgr != 0 && (*(uint32_t*)(moveMgr + 0x28) & 0x400) != 0;
+	bool isFireHeld = (*(uint32_t*)(moveMgr + 0x28) & 0x400) != 0;
 
 	// m_pTurretFX
 	if (*(int*)(thisPtr + 0x5F4) != 0)

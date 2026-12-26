@@ -1,6 +1,8 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../Client.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 // ===================
 // FixWaterReflections

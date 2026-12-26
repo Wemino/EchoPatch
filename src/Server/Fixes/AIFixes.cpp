@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 // 'EnumAITargetType', 'ENUM_AIWMFACT_TYPE', 'EnumCharacterStance' and 'ENUM_AIFiringState'
 static constexpr int AITargetTypeCharacter = 0x2;
@@ -24,11 +25,14 @@ static constexpr int AIWorkingMemoryFactsOffset = 0xC;
 // CAINavMesh, same in every game
 static constexpr int AINavMeshPolyCountOffset = 0x24;
 static constexpr int AINavMeshPolysOffset = 0x28;
+static constexpr int AINavMeshComponentCountOffset = 0x6C;
+static constexpr int AINavMeshComponentsOffset = 0x70;
 static constexpr int AINavMeshEdgeCountOffset = 0x7C;
 static constexpr int AINavMeshEdgesOffset = 0x80;
 
 // CAINavMeshPoly
 static constexpr int AIPolySize = 0x48;
+static constexpr int AIPolyComponentOffset = 0x8;
 static constexpr int AIPolyMinOffset = 0x20;
 static constexpr int AIPolyMaxOffset = 0x2C;
 static constexpr int AIPolyEdgeCountOffset = 0x38;
@@ -45,6 +49,10 @@ static constexpr int AIEdgePolyBOffset = 0x38;
 static constexpr int AIEdgeNormalOffset = 0x3C;
 static constexpr int AIEdgeTypeBorder = 0;
 static constexpr int AIEdgeTypeInner = 1;
+
+// CAINavMeshComponent
+static constexpr int AIComponentSize = 0x10;
+static constexpr int AIComponentSensoryOffset = 0x4;
 
 struct AINavMeshJoin
 {
@@ -74,8 +82,6 @@ static int aiBlackBoardOffset = 0;
 static int aiAlignmentOffset = 0;
 static int aiBBTargetTypeOffset = 0;
 static int aiBBTargetObjectOffset = 0;
-static int aiHandleToObjectOffset = 0;
-static DWORD aiLTServerAddr = 0;
 static DWORD aiCharacterDBAddr = 0;
 
 void(__thiscall* TargetSelectAbstractActivate)(int, int) = nullptr;
@@ -99,13 +105,6 @@ void(__thiscall* AINavMeshRuntimeSetup)(int, int, bool) = nullptr;
 // ===========================
 // AIFixes
 // ===========================
-
-static int AIHandleToObject(int hObject)
-{
-    // 'ILTServer::HandleToObject' is a function pointer member
-    int ltServer = MemoryHelper::ReadMemory<int>(aiLTServerAddr);
-    return reinterpret_cast<int(__cdecl*)(int)>(*(DWORD*)(ltServer + aiHandleToObjectOffset))(hObject);
-}
 
 // 'CAIWorkingMemory::FindWMFact' with a query of the fact type and the target object
 static int FindTargetFact(int workingMemory, int factType, int hTarget)
@@ -132,7 +131,7 @@ static int GetDisturbingAlly(int pAI)
     if (!fact || !AIIsAI(*(int*)(fact + AIFactTargetObjectOffset)))
         return 0;
 
-    int pOther = AIHandleToObject(*(int*)(fact + AIFactTargetObjectOffset));
+    int pOther = EngineInterface::HandleToObject(*(int*)(fact + AIFactTargetObjectOffset));
     if (!pOther || CharacterDBGetStance(MemoryHelper::ReadMemory<int>(aiCharacterDBAddr), *(int*)(pAI + aiAlignmentOffset), *(int*)(pOther + aiAlignmentOffset)) != AICharStanceLike)
         return 0;
 
@@ -257,7 +256,7 @@ static void __fastcall AIWeaponThrownUpdate_Hook(int thisPtr, int, int pAI)
     // 'm_bHidden' of CWeapon is set until the model is shown
     int hModel = *(int*)(pWeapon + 0x24); // 'm_hModelObject'
     if (hModel && *(bool*)(pWeapon + 0xC0))
-        HHWeaponModelSetup(AIHandleToObject(hModel), pWeapon, *(int*)(pWeapon + 0x50), "LeftHandWeapon");
+        HHWeaponModelSetup(EngineInterface::HandleToObject(hModel), pWeapon, *(int*)(pWeapon + 0x50), "LeftHandWeapon");
 
     *pIsHidden = false;
 }
@@ -361,6 +360,21 @@ static void __fastcall AINavMeshRuntimeSetup_Hook(int thisPtr, int, int pData, b
 
         *(int*)(portal + AIEdgeTypeOffset) = AIEdgeTypeInner;
         *(int*)(portal + AIEdgePolyBOffset) = polyB;
+
+        // An AI loses a target it can't see in another sensory area
+        int components = *(int*)(thisPtr + AINavMeshComponentsOffset);
+        int polyA = polys + *(int*)(portal + AIEdgePolyAOffset) * AIPolySize;
+        int sensoryA = *(int*)(components + *(int*)(polyA + AIPolyComponentOffset) * AIComponentSize + AIComponentSensoryOffset);
+        int sensoryB = *(int*)(components + *(int*)(poly + AIPolyComponentOffset) * AIComponentSize + AIComponentSensoryOffset);
+
+        for (int j = 0; j < *(int*)(thisPtr + AINavMeshComponentCountOffset); j++)
+        {
+            int* sensory = (int*)(components + j * AIComponentSize + AIComponentSensoryOffset);
+            if (*sensory == sensoryB)
+            {
+                *sensory = sensoryA;
+            }
+        }
     }
 }
 
@@ -393,8 +407,6 @@ static void ApplyAIFixesServerPatch()
         return;
 
     aiWorkingMemoryOffset = MemoryHelper::ReadMemory<int>(addr_AllyDisturbanceValidatePreconditions + 0xB);
-    aiLTServerAddr = MemoryHelper::ReadMemory<DWORD>(addr_AllyDisturbanceValidatePreconditions + 0x32);
-    aiHandleToObjectOffset = MemoryHelper::ReadMemory<uint8_t>(addr_AllyDisturbanceValidatePreconditions + 0x3A);
     aiAlignmentOffset = MemoryHelper::ReadMemory<int>(addr_AllyDisturbanceValidatePreconditions + 0x45);
     aiCharacterDBAddr = MemoryHelper::ReadMemory<DWORD>(addr_AllyDisturbanceValidatePreconditions + 0x56);
     aiBlackBoardOffset = MemoryHelper::ReadMemory<int>(addr_TargetSelectTargetObject + 0x37);

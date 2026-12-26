@@ -2,8 +2,9 @@
 
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
-#include "../Console/EngineInterfaces.cpp"
+#include "../../Core/EngineInterface.cpp"
 #include "../../Client/Client.hpp"
+#include "../Misc/ConsoleVariableHook.cpp"
 
 void(__stdcall* SetObjectTransforms)(DWORD, int, void*, void*, BYTE*) = nullptr;
 void(__stdcall* SetNodeTransforms)(DWORD, const BYTE*) = nullptr;
@@ -42,8 +43,6 @@ static constexpr float LOOK_DOWN_FULL = 0.5f;
 // Lowest angle the bottom of the view reaches on ladders, in degrees below level
 static constexpr float LADDER_VIEW_BOTTOM = 80.0f;
 static constexpr double LADDER_LOOK_EASE_TIME = 0.15;
-
-static constexpr float DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
 
 static constexpr const char* ShoulderNodeNames[2] = { "Left_shoulder", "Right_shoulder" };
 
@@ -90,7 +89,7 @@ static float viewScale = 1.0f;
 static float depthFactor = 1.0f;
 static double ladderLookTime = 0.0;
 static DWORD playerBody = 0;
-static DWORD weaponObjects[6] = {};
+static DWORD weaponObjects[12] = {};
 static DWORD weaponEffects[64] = {};
 static int weaponEffectCount = 0;
 static EngineInterface::Vector3 cameraPosition;
@@ -156,113 +155,55 @@ static void ScaleClipRows(float* rows)
     }
 }
 
-static bool InvertMatrix(const double matrix[4][4], double inverse[4][4])
+// The change of ChangeClip in object space, a scale around the eye
+static bool GetObjectSpaceChange(const float* rows, double change[3][4], float normalTurn[12])
 {
-    double m[4][8];
-    for (int r = 0; r < 4; r++)
+    const float* x = rows;
+    const float* y = rows + 4;
+    const float* w = rows + 12;
+    double forward[3];
+    double eye[3];
+    double determinant = 0.0;
+    for (int r = 0; r < 3; r++)
     {
-        for (int c = 0; c < 4; c++)
-        {
-            m[r][c] = matrix[r][c];
-            m[r][c + 4] = r == c ? 1.0 : 0.0;
-        }
+        int i = (r + 1) % 3;
+        int j = (r + 2) % 3;
+        double right = static_cast<double>(y[i]) * w[j] - static_cast<double>(y[j]) * w[i];
+        double up = static_cast<double>(w[i]) * x[j] - static_cast<double>(w[j]) * x[i];
+        forward[r] = static_cast<double>(x[i]) * y[j] - static_cast<double>(x[j]) * y[i];
+        eye[r] = -(right * x[3] + up * y[3] + forward[r] * w[3]);
+        determinant += right * x[r];
     }
 
-    for (int c = 0; c < 4; c++)
-    {
-        int pivot = c;
-        for (int r = c + 1; r < 4; r++)
-        {
-            if (fabs(m[r][c]) > fabs(m[pivot][c])) pivot = r;
-        }
-
-        if (fabs(m[pivot][c]) < 1e-12)
-            return false;
-
-        std::swap(m[c], m[pivot]);
-        for (int r = 0; r < 4; r++)
-        {
-            if (r == c) continue;
-
-            double factor = m[r][c] / m[c][c];
-            for (int k = 0; k < 8; k++)
-            {
-                m[r][k] -= factor * m[c][k];
-            }
-        }
-    }
-
-    for (int r = 0; r < 4; r++)
-    {
-        for (int c = 0; c < 4; c++)
-        {
-            inverse[r][c] = m[r][c + 4] / m[r][r];
-        }
-    }
-
-    return true;
-}
-
-// inverse(clip) * changed clip, its last row is (0, 0, 0, 1)
-static bool GetObjectSpaceChange(const float* rows, double change[3][4])
-{
-    double clip[4][4];
-    double inverse[4][4];
-    double changed[4][4];
-    for (int i = 0; i < 16; i++)
-    {
-        clip[i / 4][i % 4] = rows[i];
-    }
-
-    if (!InvertMatrix(clip, inverse))
+    if (determinant == 0.0)
         return false;
 
-    memcpy(changed, clip, sizeof(clip));
-    ChangeClip(changed);
-
+    double inverse[3][3];
     for (int r = 0; r < 3; r++)
     {
-        for (int k = 0; k < 4; k++)
+        change[r][3] = eye[r] / determinant;
+        for (int c = 0; c < 3; c++)
         {
-            double sum = 0.0;
-            for (int j = 0; j < 4; j++)
-            {
-                sum += inverse[r][j] * changed[j][k];
-            }
-
-            change[r][k] = sum;
+            double along = forward[r] * w[c] / determinant;
+            double side = (r == c ? 1.0 : 0.0) - along;
+            change[r][c] = depthFactor * (viewScale * side + along);
+            change[r][3] -= change[r][c] * eye[c] / determinant;
+            inverse[r][c] = (side / viewScale + along) / depthFactor;
         }
+    }
+
+    // inverse(transpose(A)) * n = transpose(inverse(A)) * inverse(A) * (A * n)
+    for (int r = 0; r < 3; r++)
+    {
+        for (int c = 0; c < 3; c++)
+        {
+            normalTurn[r * 4 + c] = static_cast<float>(inverse[0][r] * inverse[0][c] + inverse[1][r] * inverse[1][c] + inverse[2][r] * inverse[2][c]);
+        }
+
+        normalTurn[r * 4 + 3] = 0.0f;
     }
 
     return true;
-}
-
-// inverse(transpose(A)) * n = inverse(A * transpose(A)) * (A * n)
-static void GetNormalTurn(const double change[3][4], float rows[12])
-{
-    double m[3][3];
-    for (int r = 0; r < 3; r++)
-    {
-        for (int c = 0; c < 3; c++)
-        {
-            m[r][c] = change[r][0] * change[c][0] + change[r][1] * change[c][1] + change[r][2] * change[c][2];
-        }
-    }
-
-    double determinant = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    for (int r = 0; r < 3; r++)
-    {
-        for (int c = 0; c < 3; c++)
-        {
-            int r1 = (c + 1) % 3;
-            int r2 = (c + 2) % 3;
-            int c1 = (r + 1) % 3;
-            int c2 = (r + 2) % 3;
-            rows[r * 4 + c] = static_cast<float>((m[r1][c1] * m[r2][c2] - m[r1][c2] * m[r2][c1]) / determinant);
-        }
-
-        rows[r * 4 + 3] = 0.0f;
-    }
 }
 
 static void SetShadowNormalTurn(const float* rows)
@@ -368,11 +309,27 @@ static void MapPoint(float* point)
     point[2] = mapped.z;
 }
 
+static bool IsArmEffect(int pFX, DWORD hParent)
+{
+    // CBaseFX::m_hNodeAttach
+    DWORD node = *(DWORD*)(pFX + 0x64);
+    if (!g_State.isWeaponInHand || hParent != playerBody || node >= std::size(bodyNodes))
+        return false;
+
+    return bodyNodes[node] == BodyNode::LeftArm || bodyNodes[node] == BodyNode::RightArm;
+}
+
 static void __cdecl AddWeaponEffect(int pFX, DWORD hObject, void*)
 {
     // CBaseFX::m_hParent
     DWORD hParent = pFX ? *(DWORD*)(pFX + 0x5C) : 0;
     if (!hObject || !hParent || weaponEffectCount >= (int)std::size(weaponEffects)) return;
+
+    if (IsArmEffect(pFX, hParent))
+    {
+        weaponEffects[weaponEffectCount++] = hObject;
+        return;
+    }
 
     for (DWORD weapon : weaponObjects)
     {
@@ -429,13 +386,21 @@ static void EaseShadowBone(BYTE node, float* bone)
     memcpy(bone, eased, sizeof(easedBones[0]));
 }
 
+// The body lies behind the camera while swimming, out of the view
+static bool IsSwimming()
+{
+    // CPlayerMgr::m_pMoveMgr, CMoveMgr::m_bBodyInLiquid, LadderMgr::m_pLadder
+    DWORD moveMgr = *(DWORD*)(*(DWORD*)g_State.playerMgrAddr + 0x14);
+    return *(bool*)(moveMgr + 0x30) && *(DWORD*)LadderMgrInstance() == 0;
+}
+
 static void UpdateLadderLook(float lookDown, bool isFOVScaled)
 {
     double now = SystemHelper::GetTimeSeconds();
     float step = static_cast<float>(1.0 - exp((ladderLookTime - now) / LADDER_LOOK_EASE_TIME));
     ladderLookTime = now;
 
-    if (!isFOVScaled || g_State.isWeaponInHand)
+    if (!isFOVScaled || g_State.isWeaponInHand || IsSwimming())
     {
         g_State.ladderLookDown = 0.0f;
         return;
@@ -484,17 +449,19 @@ static bool UpdateView()
 
     DWORD clientWeaponMgr = *(DWORD*)g_State.clientWeaponMgrAddr;
     int weapon = clientWeaponMgr ? GetCurrentClientWeapon(clientWeaponMgr) : 0;
-    for (int i = 0; i < 6; i++)
+
+    // CPlayerBodyMgr::m_pGrenadeWeapon, its objects exist while it is thrown
+    int weapons[2] = { weapon, *(int*)(bodyMgr + 0x18) };
+    for (int i = 0; i < 12; i++)
     {
-        weaponObjects[i] = weapon ? *(DWORD*)(weapon + WeaponObjectOffsets[i]) : 0;
+        weaponObjects[i] = weapons[i / 6] ? *(DWORD*)(weapons[i / 6] + WeaponObjectOffsets[i % 6]) : 0;
     }
 
     // CClientWeapon::m_bDisabled, set on ladders, underwater and when dead
-    bool isWeaponInHand = weapon && !*(bool*)(weapon + 0x223);
-    if (isFOVScaled && isWeaponInHand != g_State.isWeaponInHand)
+    g_State.isWeaponInHand = weapon && !*(bool*)(weapon + 0x223);
+    if (isFOVScaled && EngineInterface::GetVariableFloat(EngineInterface::GetClient(), "NearZ") != GetNearZ())
     {
-        g_State.isWeaponInHand = isWeaponInHand;
-        SetConsoleVariableFloat("NearZ", GetNearZ(DEFAULT_NEAR_Z));
+        SetConsoleVariableFloat("NearZ", GetNearZ());
     }
 
     // The ladder animations move the head away from the camera
@@ -588,12 +555,7 @@ static void __stdcall SetObjectTransforms_Hook(DWORD object, int a2, void* a3, v
     {
         boneChange.isBody = part == ViewPart::Body;
         boneChange.isShadow = isShadow;
-        boneChange.isScaled = isFOVScaled && g_State.isWeaponInHand && GetObjectSpaceChange(objectToClip, boneChange.matrix);
-        if (boneChange.isScaled && isShadow)
-        {
-            GetNormalTurn(boneChange.matrix, boneChange.normalTurn);
-        }
-
+        boneChange.isScaled = isFOVScaled && g_State.isWeaponInHand && GetObjectSpaceChange(objectToClip, boneChange.matrix, boneChange.normalTurn);
         if (boneChange.isScaled || (boneChange.isBody && (isShadow ? isShadowEasing : areArmsHidden || isHeadHidden)))
         {
             boneChange.object = object;
@@ -708,9 +670,9 @@ static void ApplyCustomFOV()
     modelObjectNodesParameter = GetAddress(Addr::ModelObjectNodesParameter);
     CommitParameter = reinterpret_cast<decltype(CommitParameter)>(GetAddress(Addr::CommitParameter));
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderListDraw), &RenderListDraw_Hook, (LPVOID*)&RenderListDraw, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::SetObjectTransforms), &SetObjectTransforms_Hook, (LPVOID*)&SetObjectTransforms, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::SetNodeTransforms), &SetNodeTransforms_Hook, (LPVOID*)&SetNodeTransforms, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderListDraw), &RenderListDraw_Hook, (LPVOID*)&RenderListDraw);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::SetObjectTransforms), &SetObjectTransforms_Hook, (LPVOID*)&SetObjectTransforms);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::SetNodeTransforms), &SetNodeTransforms_Hook, (LPVOID*)&SetNodeTransforms);
 
     g_State.areShadowVolumesReplaced = CustomFOV != 0.0f || EchoPatchMenu;
 }

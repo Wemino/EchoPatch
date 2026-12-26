@@ -1,6 +1,8 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "FixTranslucentRendering.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 void(__thiscall* BaseFXSetParent)(int, int, int, int, int) = nullptr;
 void(__thiscall* BaseFXClearParentInformation)(int) = nullptr;

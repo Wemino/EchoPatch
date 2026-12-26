@@ -102,7 +102,7 @@ static int __stdcall LoadCursorBitmapResource_Hook(const char* pName, HCURSOR** 
 {
     int result = LoadCursorBitmapResource(pName, ppCursor);
 
-    if (result == 0 && *ppCursor && pName && _stricmp(PathFindExtensionA(pName), ".ani") != 0)
+    if (result == 0 && _stricmp(PathFindExtensionA(pName), ".ani") != 0)
     {
         **ppCursor = FixCursorTransparency(**ppCursor);
     }
@@ -114,5 +114,5 @@ static void ApplyFixHardwareCursor()
 {
     if (!FixHardwareCursor) return;
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::LoadCursorBitmapResource), &LoadCursorBitmapResource_Hook, (LPVOID*)&LoadCursorBitmapResource, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::LoadCursorBitmapResource), &LoadCursorBitmapResource_Hook, (LPVOID*)&LoadCursorBitmapResource);
 }

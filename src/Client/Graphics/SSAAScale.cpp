@@ -1,10 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
+#include "../Client.cpp"
 
 // =====================
 // SSAAScale
@@ -25,7 +22,8 @@ static void __fastcall Camera_UpdateRenderTarget_Hook(int thisPtr, int)
 		// Also used without the screen effects of the game
 		if (SSAAScale != 1.0f)
 		{
-			MemoryHelper::MakeNOP(cameraRenderTargetCheckAddr, 6);
+			// Jump over the check of 'AntiAliasFSOverSample' too
+			MemoryHelper::WriteMemory<uint16_t>(cameraRenderTargetCheckAddr, 0x26EB);
 		}
 		else
 		{

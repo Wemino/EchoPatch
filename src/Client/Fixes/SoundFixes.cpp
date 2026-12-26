@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../Client.cpp"
 
 // ======================
 // SoundFixes

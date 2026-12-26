@@ -449,7 +449,7 @@ The menu can be disabled by setting `EchoPatchMenu = 0` in `EchoPatch.ini`.
 ---
 
 ## Credits
-- [SDL3](https://www.libsdl.org/) for controller support.
+- [SDL3](https://www.libsdl.org/) for controller support (modified for size, see lib/sdl-size.patch).
 - [MinHook](https://github.com/TsudaKageyu/minhook) for hooking.  
 - [mINI](https://github.com/metayeti/mINI) for INI file handling.
 - [ImGui](https://github.com/ocornut/imgui) for the console interface.

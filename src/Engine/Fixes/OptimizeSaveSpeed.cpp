@@ -2,232 +2,113 @@
 
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
+#include "../../Core/EngineInterface.cpp"
 
-struct SaveBuffer
-{
-    DWORD* file = nullptr;
-    HANDLE handle = INVALID_HANDLE_VALUE;
-    std::vector<uint8_t> buffer{};
-    LONGLONG position = 0;
-    LONGLONG size = 0;
-    bool flushed = false;
-
-    void Reset()
-    {
-        file = nullptr;
-        handle = INVALID_HANDLE_VALUE;
-        buffer.clear();
-        position = 0;
-        size = 0;
-        flushed = false;
-    }
-
-    bool IsActive() const { return handle != INVALID_HANDLE_VALUE; }
-};
-
-static SaveBuffer saveBuffer{};
-
-bool(__thiscall* FileWrite)(DWORD*, LPCVOID, DWORD) = nullptr;
-bool(__thiscall* FileOpen)(DWORD*, LPCSTR, char) = nullptr;
-bool(__thiscall* FileSeek)(DWORD*, LARGE_INTEGER) = nullptr;
-bool(__thiscall* FileSeekEnd)(DWORD*) = nullptr;
-bool(__thiscall* FileTell)(DWORD*, DWORD*) = nullptr;
-bool(__thiscall* FileClose)(DWORD*) = nullptr;
-bool(__thiscall* FileGetSize)(DWORD*, DWORD*) = nullptr;
-bool(__thiscall* FileIsEOF)(DWORD*, bool*) = nullptr;
-DWORD*(__thiscall* FileDestructor)(DWORD*, char) = nullptr;
+void(__cdecl* WriteSaveObjects)(DWORD, DWORD, DWORD, DWORD) = nullptr;
 
 // =========================
 // OptimizeSaveSpeed
 // =========================
 
-static bool FlushSaveBuffer(DWORD* thisp)
+// Byte offsets in the virtual table of 'ILTOutStream'
+static constexpr DWORD OutStream_Write = 0x4;
+static constexpr DWORD OutStream_HasErrorOccurred = 0xC;
+static constexpr DWORD OutStream_SeekTo = 0x14;
+static constexpr DWORD OutStream_GetPos = 0x18;
+
+// Same virtual functions as 'ILTOutStream', writes to memory
+struct SaveStream
 {
-    bool result = true;
+    DWORD file = 0;
+    std::vector<uint8_t> buffer{};
+    size_t position = 0;
+    bool isDirect = false;
 
-    if (!saveBuffer.flushed && saveBuffer.size > 0)
+    virtual void Release() {}
+
+    virtual int Write(const void* source, uint32_t size)
     {
-        saveBuffer.flushed = true;
+        if (size == 0)
+            return 0;
 
-        LARGE_INTEGER zero = { 0 };
-        result = FileSeek(thisp, zero) && FileWrite(thisp, saveBuffer.buffer.data(), (DWORD)saveBuffer.size) && SetEndOfFile(saveBuffer.handle);
-    }
-
-    saveBuffer.Reset();
-    return result;
-}
-
-static bool __fastcall FileWrite_Hook(DWORD* thisp, int, LPCVOID lpBuffer, DWORD nNumberOfBytesToWrite)
-{
-    HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
-
-    if (saveBuffer.handle == h && !saveBuffer.flushed)
-    {
-        LONGLONG endPos = saveBuffer.position + nNumberOfBytesToWrite;
-
-        if (endPos > (LONGLONG)saveBuffer.buffer.size())
+        if (!isDirect && size > buffer.capacity() - position)
         {
-            saveBuffer.buffer.resize((size_t)endPos, 0);
+            Flush();
         }
 
-        memcpy(saveBuffer.buffer.data() + saveBuffer.position, lpBuffer, nNumberOfBytesToWrite);
-        saveBuffer.position = endPos;
+        if (isDirect)
+            return EngineInterface::CallOffset<int>(file, OutStream_Write, source, size);
 
-        if (endPos > saveBuffer.size)
+        if (position + size > buffer.size())
         {
-            saveBuffer.size = endPos;
+            buffer.resize(position + size);
         }
 
-        return true;
+        memcpy(buffer.data() + position, source, size);
+        position += size;
+        return 0;
     }
 
-    return FileWrite(thisp, lpBuffer, nNumberOfBytesToWrite);
-}
-
-static bool __fastcall FileOpen_Hook(DWORD* thisp, int, LPCSTR lpFileName, char a3)
-{
-    // Reopening closes the previous file without 'FileClose'
-    if (saveBuffer.IsActive() && saveBuffer.handle == reinterpret_cast<HANDLE>(thisp[1]))
+    virtual int WriteString(const char* text)
     {
-        FlushSaveBuffer(thisp);
+        uint16_t length = text ? (uint16_t)strlen(text) : 0;
+        Write(&length, sizeof(length));
+        return Write(text, length);
     }
 
-    bool result = FileOpen(thisp, lpFileName, a3);
+    virtual bool HasErrorOccurred() { return EngineInterface::CallOffset<bool>(file, OutStream_HasErrorOccurred); }
 
-    if (result && lpFileName && !a3)
+    virtual bool CanSeek() { return true; }
+
+    virtual int SeekTo(uint64_t offset)
     {
-        HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
-
-        if (h != INVALID_HANDLE_VALUE)
+        if (!isDirect && offset > buffer.capacity())
         {
-            std::string_view filename(lpFileName);
-
-            if (filename.ends_with(".sav"))
-            {
-                if (saveBuffer.IsActive())
-                {
-                    FlushSaveBuffer(saveBuffer.file);
-                }
-
-                saveBuffer.file = thisp;
-                saveBuffer.handle = h;
-                saveBuffer.position = 0;
-                saveBuffer.size = 0;
-                saveBuffer.flushed = false;
-                saveBuffer.buffer.reserve(6 * 1024 * 1024);
-            }
+            Flush();
         }
+
+        if (isDirect)
+            return EngineInterface::CallOffset<int>(file, OutStream_SeekTo, offset);
+
+        position = (size_t)offset;
+        return 0;
     }
 
-    return result;
-}
-
-static bool __fastcall FileSeek_Hook(DWORD* thisp, int, LARGE_INTEGER liDistanceToMove)
-{
-    HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
-
-    if (saveBuffer.handle == h && !saveBuffer.flushed)
+    virtual uint64_t GetPos()
     {
-        if (liDistanceToMove.QuadPart < 0)
-            return false;
-
-        saveBuffer.position = liDistanceToMove.QuadPart;
-        return true;
+        return isDirect ? EngineInterface::CallOffset<uint64_t>(file, OutStream_GetPos) : position;
     }
 
-    return FileSeek(thisp, liDistanceToMove);
-}
-
-static bool __fastcall FileSeekEnd_Hook(DWORD* thisp, int)
-{
-    HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
-
-    if (saveBuffer.handle == h && !saveBuffer.flushed)
+    void Flush()
     {
-        saveBuffer.position = saveBuffer.size;
-        return true;
+        if (isDirect) return;
+
+        isDirect = true;
+        EngineInterface::CallOffset<int>(file, OutStream_Write, (const void*)buffer.data(), (uint32_t)buffer.size());
+        EngineInterface::CallOffset<int>(file, OutStream_SeekTo, (uint64_t)position);
     }
+};
 
-    return FileSeekEnd(thisp);
-}
+static SaveStream saveStream{};
 
-static bool __fastcall FileTell_Hook(DWORD* thisp, int, DWORD* a2)
+static void __cdecl WriteSaveObjects_Hook(DWORD file, DWORD objects, DWORD param, DWORD flags)
 {
-    HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
+    saveStream.file = file;
+    saveStream.buffer.clear();
+    saveStream.position = 0;
+    saveStream.isDirect = false;
 
-    if (saveBuffer.handle == h && !saveBuffer.flushed)
-    {
-        a2[0] = (DWORD)saveBuffer.position;
-        a2[1] = (DWORD)(saveBuffer.position >> 32);
-        return 1;
-    }
-
-    return FileTell(thisp, a2);
-}
-
-static bool __fastcall FileGetSize_Hook(DWORD* thisp, int, DWORD* a2)
-{
-    HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
-
-    if (saveBuffer.handle == h && !saveBuffer.flushed)
-    {
-        a2[0] = (DWORD)saveBuffer.size;
-        a2[1] = (DWORD)(saveBuffer.size >> 32);
-        return true;
-    }
-
-    return FileGetSize(thisp, a2);
-}
-
-static bool __fastcall FileIsEOF_Hook(DWORD* thisp, int, bool* a2)
-{
-    HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
-
-    if (saveBuffer.handle == h && !saveBuffer.flushed)
-    {
-        *a2 = saveBuffer.position == saveBuffer.size;
-        return true;
-    }
-
-    return FileIsEOF(thisp, a2);
-}
-
-static bool __fastcall FileClose_Hook(DWORD* thisp, int)
-{
-    HANDLE h = reinterpret_cast<HANDLE>(thisp[1]);
-
-    if (saveBuffer.handle == h)
-    {
-        bool flushed = FlushSaveBuffer(thisp);
-        return FileClose(thisp) && flushed;
-    }
-
-    return FileClose(thisp);
-}
-
-static DWORD* __fastcall FileDestructor_Hook(DWORD* thisp, int, char flags)
-{
-    if (saveBuffer.IsActive() && saveBuffer.handle == reinterpret_cast<HANDLE>(thisp[1]))
-    {
-        FlushSaveBuffer(thisp);
-    }
-
-    return FileDestructor(thisp, flags);
+    WriteSaveObjects((DWORD)&saveStream, objects, param, flags);
+    saveStream.Flush();
 }
 
 static void ApplyOptimizeSaveSpeed()
 {
-    if (!OptimizeSaveSpeed) return;
+    if (!OptimizeSaveSpeed || g_State.CurrentFEARGame == FEARMP) return;
 
-    const bool checkRegion = g_State.CurrentFEARGame == FEAR;
+    saveStream.buffer.reserve(6 * 1024 * 1024);
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileWrite), &FileWrite_Hook, (LPVOID*)&FileWrite, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileOpen), &FileOpen_Hook, (LPVOID*)&FileOpen, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileSeek), &FileSeek_Hook, (LPVOID*)&FileSeek, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileSeekEnd), &FileSeekEnd_Hook, (LPVOID*)&FileSeekEnd, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileTell), &FileTell_Hook, (LPVOID*)&FileTell, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileClose), &FileClose_Hook, (LPVOID*)&FileClose, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileGetSize), &FileGetSize_Hook, (LPVOID*)&FileGetSize, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileIsEOF), &FileIsEOF_Hook, (LPVOID*)&FileIsEOF, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::FileDestructor), &FileDestructor_Hook, (LPVOID*)&FileDestructor, checkRegion);
+    DWORD addr_SaveObjects = GetAddress(Addr::SaveObjects);
+    WriteSaveObjects = reinterpret_cast<decltype(WriteSaveObjects)>(MemoryHelper::ResolveRelativeAddress(addr_SaveObjects, 0x62));
+    MemoryHelper::MakeCALL(addr_SaveObjects + 0x61, reinterpret_cast<uintptr_t>(&WriteSaveObjects_Hook));
 }

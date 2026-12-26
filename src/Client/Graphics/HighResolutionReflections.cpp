@@ -1,10 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
+#include "../Client.cpp"
 
 // =========================
 // HighResolutionReflections
@@ -25,11 +22,17 @@ static bool __fastcall RenderTargetGroupFXCreateRenderTarget_Hook(int thisPtr, i
 
 	// 'm_nDimensions' of the LOD
 	DWORD* dimensions = (DWORD*)(thisPtr + 0x50) + nLOD * 2;
-	dimensions[0] *= 4;
-	dimensions[1] *= 4;
-	bool result = RenderTargetGroupFXCreateRenderTarget(thisPtr, nLOD);
-	dimensions[0] /= 4;
-	dimensions[1] /= 4;
+	bool result = false;
+
+	for (DWORD scale = 4; scale != 0 && !result; scale /= 2)
+	{
+		dimensions[0] *= scale;
+		dimensions[1] *= scale;
+		result = RenderTargetGroupFXCreateRenderTarget(thisPtr, nLOD);
+		dimensions[0] /= scale;
+		dimensions[1] /= scale;
+	}
+
 	return result;
 }
 

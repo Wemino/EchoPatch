@@ -1,11 +1,9 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
-#include "../../Engine/Console/EngineInterfaces.cpp"
+#include "../../Core/EngineInterface.cpp"
+#include "../Client.cpp"
+#include "../../Engine/Display/CustomFOV.cpp"
 
 using EngineInterface::Vector3;
 using EngineInterface::Rotation;
@@ -152,8 +150,8 @@ static constexpr float TWIST_JUMP_ANGLE = 1.0f;
 
 static constexpr float MAX_SMOOTHED_JUMP = 32.0f;
 
-// The deselect animations last up to 0.9 s
-static constexpr double WEAPON_SWITCH_TIME = 2.0;
+// The deselect animations last up to 0.9 s, 2.25 s in slow motion
+static constexpr double WEAPON_SWITCH_TIME = 3.0;
 static constexpr double SMOOTHING_TIME = 0.15;
 
 // TrackerNodes "Player": weight of each camera bone and the pitch limit of the aimer

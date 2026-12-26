@@ -20,7 +20,7 @@ static void __fastcall PlayerInventoryInit_Hook(int thisPtr, int, int nCap)
     PlayerInventoryInit(thisPtr, nCap);
 }
 
-static void ApplySetWeaponCapacityServerPatch()
+static void ApplyEnableCustomMaxWeaponCapacityServerPatch()
 {
     if (!EnableCustomMaxWeaponCapacity || !g_State.appliedCustomMaxWeaponCapacity) return;
 

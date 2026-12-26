@@ -49,6 +49,7 @@
     <TargetExt>.dll</TargetExt>
     <IncludePath>$(SolutionDir)include\;$(IncludePath)</IncludePath>
     <OutDir>$(SolutionDir)bin\$(Configuration)\</OutDir>
+    <LibraryPath>$(SolutionDir)lib;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <LinkIncremental>false</LinkIncremental>
@@ -63,13 +64,16 @@
       </PrecompiledHeader>
       <WarningLevel>Level3</WarningLevel>
       <Optimization>Disabled</Optimization>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;_USRDLL;ECHOPATCH_EXPORTS_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;_USRDLL;ECHOPATCH_EXPORTS_EXPORTS;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <RuntimeTypeInfo>false</RuntimeTypeInfo>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
+      <ModuleDefinitionFile>$(SolutionDir)src\dinput8.def</ModuleDefinitionFile>
+      <AdditionalDependencies>winmm.lib;imm32.lib;version.lib;setupapi.lib;d3d9.lib;shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -80,8 +84,9 @@
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;ECHOPATCH_EXPORTS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;ECHOPATCH_EXPORTS;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <LanguageStandard>stdcpp23</LanguageStandard>
+      <RuntimeTypeInfo>false</RuntimeTypeInfo>
       <AdditionalIncludeDirectories>$(SolutionDir)$(ProjectName)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <AdditionalModuleDependencies>
@@ -110,6 +115,10 @@
     <ClCompile Include="..\include\imgui\imgui_impl_win32.cpp" />
     <ClCompile Include="..\include\imgui\imgui_tables.cpp" />
     <ClCompile Include="..\include\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\include\minhook\src\buffer.c" />
+    <ClCompile Include="..\include\minhook\src\hde\hde32.c" />
+    <ClCompile Include="..\include\minhook\src\hook.c" />
+    <ClCompile Include="..\include\minhook\src\trampoline.c" />
     <ClCompile Include="..\src\Core\DInputProxy.cpp" />
     <ClCompile Include="..\src\dllmain.cpp" />
   </ItemGroup>
@@ -120,8 +129,6 @@
     </None>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="..\include\ConsoleMgr.hpp" />
-    <ClInclude Include="..\include\FpsLimiter.hpp" />
     <ClInclude Include="..\include\imgui\imconfig.h" />
     <ClInclude Include="..\include\imgui\imgui.h" />
     <ClInclude Include="..\include\imgui\imgui_impl_dx9.h" />
@@ -132,7 +139,7 @@
     <ClInclude Include="..\include\imgui\imstb_truetype.h" />
     <ClInclude Include="..\include\ini.hpp" />
     <ClInclude Include="..\include\LAAPatcher.hpp" />
-    <ClInclude Include="..\include\MinHook.hpp" />
+    <ClInclude Include="..\include\minhook\MinHook.h" />
     <ClInclude Include="..\include\minimp3.h" />
     <ClInclude Include="..\src\Addresses.cpp" />
     <ClInclude Include="..\src\Client\Client.cpp" />
@@ -141,6 +148,8 @@
     <ClInclude Include="..\src\Client\Console\ConsoleEnabled.cpp" />
     <ClInclude Include="..\src\Client\Console\DebugTools.cpp" />
     <ClInclude Include="..\src\Client\Controller\ButtonGlyphs.cpp" />
+    <ClInclude Include="..\src\Client\Controller\HideMouseCursor.cpp" />
+    <ClInclude Include="..\src\Client\Controller\RumbleEnabled.cpp" />
     <ClInclude Include="..\src\Client\Controller\SDLGamepadSupport.cpp" />
     <ClInclude Include="..\src\Client\Display\AutoResolution.cpp" />
     <ClInclude Include="..\src\Client\Display\CustomFOV.cpp" />
@@ -150,6 +159,7 @@
     <ClInclude Include="..\src\Client\Extra\EnableCustomMaxWeaponCapacity.cpp" />
     <ClInclude Include="..\src\Client\Extra\MissionStatistics.cpp" />
     <ClInclude Include="..\src\Client\Fixes\CrashFixes.cpp" />
+    <ClInclude Include="..\src\Client\Fixes\FixAspectRatioBlur.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixCameraPitchSnap.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixKeyboardInputLanguage.cpp" />
     <ClInclude Include="..\src\Client\Fixes\FixWaterReflections.cpp" />
@@ -160,30 +170,38 @@
     <ClInclude Include="..\src\Client\Fixes\WeaponFixes.cpp" />
     <ClInclude Include="..\src\Client\Graphics\EnablePersistentWorldState.cpp" />
     <ClInclude Include="..\src\Client\Graphics\HighResolutionReflections.cpp" />
-    <ClInclude Include="..\src\Client\Graphics\ScreenDisplayHook.hpp" />
+    <ClInclude Include="..\src\Client\Graphics\SavePersistentWorldState.cpp" />
     <ClInclude Include="..\src\Client\Graphics\SSAAScale.cpp" />
-    <ClInclude Include="..\src\Client\ScreenEchoPatchHook.hpp" />
-    <ClInclude Include="..\src\Client\ScreenHelper.hpp" />
+    <ClInclude Include="..\src\Client\Menu\DisplayMenu.cpp" />
+    <ClInclude Include="..\src\Client\Menu\MenuOptions.cpp" />
+    <ClInclude Include="..\src\Client\Menu\MenuPages.cpp" />
+    <ClInclude Include="..\src\Client\Menu\MenuStrings.cpp" />
+    <ClInclude Include="..\src\Client\Menu\ScreenHelper.cpp" />
+    <ClInclude Include="..\src\Client\Misc\ClientFXHook.cpp" />
+    <ClInclude Include="..\src\Client\Misc\EnterWorldHook.cpp" />
+    <ClInclude Include="..\src\Client\Misc\OnGroundHook.cpp" />
+    <ClInclude Include="..\src\Client\Misc\ScreenDimsHook.cpp" />
+    <ClInclude Include="..\src\Client\Misc\SliderHook.cpp" />
+    <ClInclude Include="..\src\Client\Misc\WindowProcHook.cpp" />
     <ClInclude Include="..\src\ClientFX\ClientFX.hpp" />
     <ClInclude Include="..\src\ClientFX\ClientFXPatch.cpp" />
-    <ClInclude Include="..\src\ClientFX\Controller\Controller.cpp" />
+    <ClInclude Include="..\src\ClientFX\Controller\RumbleEnabled.cpp" />
     <ClInclude Include="..\src\ClientFX\Fixes\CrashFixes.cpp" />
     <ClInclude Include="..\src\ClientFX\Fixes\EffectFixes.cpp" />
-    <ClInclude Include="..\src\ClientFX\Fixes\FixTranslucentRenderingFX.cpp" />
-    <ClInclude Include="..\src\ClientFX\Fixes\FixZFightingFX.cpp" />
+    <ClInclude Include="..\src\ClientFX\Fixes\FixTranslucentRendering.cpp" />
+    <ClInclude Include="..\src\ClientFX\Fixes\FixZFighting.cpp" />
     <ClInclude Include="..\src\ClientFX\Fixes\HighFPSFixes.cpp" />
     <ClInclude Include="..\src\Controller\Controller.cpp" />
     <ClInclude Include="..\src\Controller\Controller.hpp" />
-    <ClInclude Include="..\src\Controller\ControllerBindings.hpp" />
-    <ClInclude Include="..\src\Controller\ScreenJoystickHook.hpp" />
+    <ClInclude Include="..\src\Controller\ControllerBindings.cpp" />
     <ClInclude Include="..\src\Core\DInputProxy.hpp" />
+    <ClInclude Include="..\src\Core\EngineInterface.cpp" />
     <ClInclude Include="..\src\Engine\Console\ClassTicks.cpp" />
     <ClInclude Include="..\src\Engine\Console\ConsoleEnabled.cpp" />
-    <ClInclude Include="..\src\Engine\Console\EngineInterfaces.cpp" />
+    <ClInclude Include="..\src\Engine\Console\ConsoleMgr.cpp" />
     <ClInclude Include="..\src\Engine\Display\AutoResolution.cpp" />
     <ClInclude Include="..\src\Engine\Display\CustomFOV.cpp" />
     <ClInclude Include="..\src\Engine\Display\FixDPIScaling.cpp" />
-    <ClInclude Include="..\src\Engine\Display\FixWindow.cpp" />
     <ClInclude Include="..\src\Engine\Display\WindowStylePerMode.cpp" />
     <ClInclude Include="..\src\Engine\DX12\DX12Core.cpp" />
     <ClInclude Include="..\src\Engine\DX12\DX12Device.cpp" />
@@ -192,17 +210,18 @@
     <ClInclude Include="..\src\Engine\DX12\DX12Mode.cpp" />
     <ClInclude Include="..\src\Engine\DX12\DX12Resources.cpp" />
     <ClInclude Include="..\src\Engine\DX12\DX12ShaderTranslator.cpp" />
-    <ClInclude Include="..\src\Engine\Extra\ASILoader.cpp" />
     <ClInclude Include="..\src\Engine\Extra\DisablePunkBuster.cpp" />
-    <ClInclude Include="..\src\Engine\Extra\SaveFolderRedirect.cpp" />
+    <ClInclude Include="..\src\Engine\Extra\EnableCrashHandler.cpp" />
+    <ClInclude Include="..\src\Engine\Extra\LoadASIPlugins.cpp" />
+    <ClInclude Include="..\src\Engine\Extra\RedirectSaveFolder.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\CacheShaderValidation.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\CrashFixes.cpp" />
-    <ClInclude Include="..\src\Engine\Fixes\DisableJoystick.cpp" />
+    <ClInclude Include="..\src\Engine\Fixes\DisableRedundantHIDInit.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FastVRAMDetection.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixAspectRatioBlur.cpp" />
-    <ClInclude Include="..\src\Engine\Fixes\FixDirectInputFps.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixKeyboardInputLanguage.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixMissingMP3Codec.cpp" />
+    <ClInclude Include="..\src\Engine\Fixes\FixSoundWrapperLoading.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixTranslucentRendering.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixNvidiaShadowCorruption.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixRAMDetection.cpp" />
@@ -216,22 +235,28 @@
     <ClInclude Include="..\src\Engine\Fixes\OptimizeSaveSpeed.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\ReduceTextureMemory.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\SoundFixes.cpp" />
+    <ClInclude Include="..\src\Engine\Fixes\WindowedFixes.cpp" />
+    <ClInclude Include="..\src\Engine\Graphics\FpsLimiter.cpp" />
     <ClInclude Include="..\src\Engine\Graphics\MaxFPS.cpp" />
     <ClInclude Include="..\src\Engine\Graphics\ReducedMipMapBias.cpp" />
+    <ClInclude Include="..\src\Engine\Graphics\ScreenPass.cpp" />
     <ClInclude Include="..\src\Engine\Graphics\SSAAResolve.cpp" />
     <ClInclude Include="..\src\Engine\Graphics\SSAAScale.cpp" />
-    <ClInclude Include="..\src\Engine\Graphics\WindowedGamma.cpp" />
-    <ClInclude Include="..\src\Engine\Misc\ClientHook.cpp" />
     <ClInclude Include="..\src\Engine\Misc\ConsoleVariableHook.cpp" />
     <ClInclude Include="..\src\Engine\Misc\DeviceCreationHook.cpp" />
+    <ClInclude Include="..\src\Engine\Misc\InitRenderHook.cpp" />
+    <ClInclude Include="..\src\Engine\Misc\LoadGameDLLHook.cpp" />
+    <ClInclude Include="..\src\Engine\Misc\LoadSoundDriverHook.cpp" />
     <ClInclude Include="..\src\Engine\Misc\MainLoop.cpp" />
+    <ClInclude Include="..\src\Engine\Misc\PresentationParametersHook.cpp" />
+    <ClInclude Include="..\src\Engine\Misc\PresentFrameHook.cpp" />
     <ClInclude Include="..\src\Engine\Misc\TextureWrapperHook.cpp" />
     <ClInclude Include="..\src\Engine\SkipIntro\SkipIntro.cpp" />
     <ClInclude Include="..\src\Globals.cpp" />
     <ClInclude Include="..\src\helper.cpp" />
     <ClInclude Include="..\src\Initialization.cpp" />
     <ClInclude Include="..\src\Server\Console\DebugLines.cpp" />
-    <ClInclude Include="..\src\Server\Controller\Controller.cpp" />
+    <ClInclude Include="..\src\Server\Controller\RumbleEnabled.cpp" />
     <ClInclude Include="..\src\Server\Extra\DoorBashing.cpp" />
     <ClInclude Include="..\src\Server\Extra\EnableCustomMaxWeaponCapacity.cpp" />
     <ClInclude Include="..\src\Server\Extra\UncapDismemberment.cpp" />
@@ -243,24 +268,11 @@
     <ClInclude Include="..\src\Server\Fixes\SoundFixes.cpp" />
     <ClInclude Include="..\src\Server\Fixes\WeaponFixes.cpp" />
     <ClInclude Include="..\src\Server\Graphics\EnablePersistentWorldState.cpp" />
+    <ClInclude Include="..\src\Server\Graphics\SavePersistentWorldState.cpp" />
     <ClInclude Include="..\src\Server\Misc\LocalPlayer.cpp" />
     <ClInclude Include="..\src\Server\Server.hpp" />
     <ClInclude Include="..\src\Server\ServerPatch.cpp" />
-    <ClInclude Include="..\src\Shaders\blur_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\depthoffield_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\feedback_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\feedbackblur_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\mirror_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\neon_outside_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\refract_additive_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\refract_blur_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\refract_dx9_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\refract_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\refract_thick_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\rigidshadowvolume_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\screeneffect_bleach_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\screeneffect_fxo.hpp" />
-    <ClInclude Include="..\src\Shaders\ShadowBlur_BlurBuffer_fxo.hpp" />
+    <ClInclude Include="..\src\Shaders\shaders_fxo_lz4.hpp" />
     <ClInclude Include="..\src\Shaders\ssaa_resolve_cso.hpp" />
     <ClInclude Include="..\src\Shaders\windowed_gamma_cso.hpp" />
     <ClInclude Include="..\src\Textures\controller_glyphs_png.hpp" />

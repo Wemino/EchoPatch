@@ -32,5 +32,5 @@ static void ApplySoundFixes()
 {
     if (!SoundFixes) return;
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::ParseWave), &ParseWave_Hook, (LPVOID*)&ParseWave, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::ParseWave), &ParseWave_Hook, (LPVOID*)&ParseWave);
 }

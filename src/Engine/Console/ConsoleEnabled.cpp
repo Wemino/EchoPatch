@@ -2,12 +2,9 @@
 
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
-#include "ConsoleMgr.hpp"
-#include "EngineInterfaces.cpp"
+#include "ConsoleMgr.cpp"
 #include "ClassTicks.cpp"
-#include "../Graphics/WindowedGamma.cpp"
 
-int(__thiscall* PresentFrame)(void*) = nullptr;
 bool(__thiscall* ResetDevice)(void*, void*, unsigned char) = nullptr;
 int(__stdcall* WindowProc)(HWND, UINT, WPARAM, LPARAM) = nullptr;
 char(__thiscall* ConsolePrint)(void*, unsigned int, int, const char*) = nullptr;
@@ -80,9 +77,6 @@ static void InitConsole(LPCSTR title)
 {
     if (!ConsoleEnabled || !title) return;
 
-    const int game = g_State.CurrentFEARGame;
-    if (game != FEAR && game != FEARXP && game != FEARXP2) return;
-
     const uintptr_t
     oRendererDevice = GetAddress(Addr::RendererDevice),
     oCursorLock = GetAddress(Addr::Console_CursorLock),
@@ -123,11 +117,8 @@ static void InitConsole(LPCSTR title)
     addresses.serverManager = oServerManager;
 
     // The engine variable table is read now, before the config files change the values, for the defaults
-    if (oGetEngineVars && oGetNumEngineVars)
-    {
-        addresses.engineVarTable = (DWORD)reinterpret_cast<void*(__cdecl*)()>(oGetEngineVars)();
-        addresses.engineVarCount = reinterpret_cast<int(__cdecl*)()>(oGetNumEngineVars)();
-    }
+    addresses.engineVarTable = (DWORD)reinterpret_cast<void*(__cdecl*)()>(oGetEngineVars)();
+    addresses.engineVarCount = reinterpret_cast<int(__cdecl*)()>(oGetNumEngineVars)();
     Console::InitAddresses(addresses);
 
     HookHelper::ApplyHook((void*)oResetDevice, &ResetDevice_Hook, (LPVOID*)&ResetDevice);
@@ -142,38 +133,4 @@ static void InitConsole(LPCSTR title)
     }
 
     ApplyClassTicksHook();
-}
-
-// ================================
-// ConsoleEnabled & WindowedFixes
-// ================================
-
-// Presents the frame once all the rendering of the frame is done, the console and the gamma are drawn there
-static int __fastcall PresentFrame_Hook(void* thisPtr, int)
-{
-    if (ConsoleEnabled)
-    {
-        Console::OnPresent();
-    }
-
-    if (WindowedFixes)
-    {
-        DrawWindowedGamma();
-    }
-
-    return PresentFrame(thisPtr);
-}
-
-static void HookPresentFrame()
-{
-    if (!ConsoleEnabled && (!WindowedFixes || EnableDX12)) return;
-
-    DWORD addr_SetGamma = GetAddress(Addr::SetGamma);
-
-    // The gamma 'SetGamma' last applied to the device
-    s_gammaRed = MemoryHelper::ReadMemory<const float*>(addr_SetGamma + 0x0E);
-    s_gammaGreen = MemoryHelper::ReadMemory<const float*>(addr_SetGamma + 0x17);
-    s_gammaBlue = MemoryHelper::ReadMemory<const float*>(addr_SetGamma + 0x20);
-
-    HookHelper::ApplyHook((void*)GetAddress(Addr::Console_Present), &PresentFrame_Hook, (LPVOID*)&PresentFrame, g_State.CurrentFEARGame == FEAR);
 }

@@ -12,8 +12,6 @@
 #define MINIMP3_IMPLEMENTATION
 #include "minimp3.h"
 
-HMODULE(WINAPI* ori_LoadLibraryA)(LPCSTR) = nullptr;
-
 static constexpr DWORD INPUT_SIZE = 0x1000;
 static constexpr DWORD SYNC_FRAME_COUNT = 11;
 
@@ -342,7 +340,7 @@ static bool IsMP3CodecWorking(HMODULE module)
 
 static HMODULE WINAPI LoadLibraryA_Hook(LPCSTR lpLibFileName)
 {
-    HMODULE module = ori_LoadLibraryA(lpLibFileName);
+    HMODULE module = LoadLibraryA(lpLibFileName);
     if (!lpLibFileName || _stricmp(lpLibFileName, "L3CODECA.ACM") != 0)
         return module;
 
@@ -354,11 +352,4 @@ static HMODULE WINAPI LoadLibraryA_Hook(LPCSTR lpLibFileName)
     HMODULE echoPatch = nullptr;
     GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCSTR>(&MP3DriverProc), &echoPatch);
     return echoPatch;
-}
-
-static void ApplyFixMissingMP3Codec()
-{
-    if (!FixMissingMP3Codec) return;
-
-    HookHelper::ApplyHookAPI(L"kernel32.dll", "LoadLibraryA", &LoadLibraryA_Hook, (LPVOID*)&ori_LoadLibraryA);
 }

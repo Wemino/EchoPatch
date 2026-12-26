@@ -2,8 +2,8 @@
 
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
-#include "EngineInterfaces.cpp"
-#include "ConsoleMgr.hpp"
+#include "../../Core/EngineInterface.cpp"
+#include "ConsoleMgr.cpp"
 
 void(__cdecl* UpdateServerObject)(DWORD) = nullptr;
 
@@ -25,6 +25,12 @@ namespace ClassTicks
         double windowPeak = 0.0;
         uint32_t windowObjects = 0;
         double totalTime = 0.0;
+    };
+
+    struct ObjectTime
+    {
+        std::string name;
+        double time = 0.0;
     };
 
     // Values shown by the panel: objects is the most in one frame, time is per frame
@@ -56,7 +62,7 @@ namespace ClassTicks
     // Objects of the class given by ShowClassTicksSpecific, time of each one in the current second
     static std::string specificName;
     static DWORD specificClass = 0;
-    static std::unordered_map<DWORD, double> specificTimes;
+    static std::unordered_map<DWORD, ObjectTime> specificTimes;
 
     // Last refresh
     static bool hasSnapshot = false;
@@ -66,31 +72,6 @@ namespace ClassTicks
 
     static int showClassTicks = 0;
     static int showTickCounts = 0;
-
-    // Engine variable: +0x04 float, +0x08 int, +0x10 string
-    inline int ReadEngineInt(const char* name)
-    {
-        DWORD state = GetClientManager();
-        DWORD var = state ? FindEngineVar(state, name) : 0;
-        if (!var)
-            return 0;
-
-        if (int* pInt = *(int**)(var + 0x08))
-            return *pInt;
-
-        if (float* pFloat = *(float**)(var + 0x04))
-            return (int)*pFloat;
-
-        return 0;
-    }
-
-    inline std::string ReadEngineString(const char* name)
-    {
-        DWORD state = GetClientManager();
-        DWORD var = state ? FindEngineVar(state, name) : 0;
-        char** pString = var ? *(char***)(var + 0x10) : nullptr;
-        return pString && *pString ? *pString : "";
-    }
 
     inline void ResetWindow()
     {
@@ -111,6 +92,7 @@ namespace ClassTicks
         classes.clear();
         frameTime = totalTime = peakTime = 0.0;
         frameObjects = frames = 0;
+        specificClass = 0;
         hasSnapshot = false;
         shownClasses.clear();
         shownSpecific.clear();
@@ -141,7 +123,17 @@ namespace ClassTicks
 
         if (specificClass && hClass == specificClass)
         {
-            specificTimes[hObject] += time;
+            ObjectTime& object = specificTimes[hObject];
+            if (object.name.empty())
+            {
+                object.name = EngineInterface::GetObjectName(hObject);
+                if (object.name.empty())
+                {
+                    object.name = "(no name)";
+                }
+            }
+
+            object.time += time;
         }
     }
 
@@ -169,19 +161,18 @@ namespace ClassTicks
         });
 
         // Names of the slowest objects of the class
-        std::vector<std::pair<DWORD, double>> objects(specificTimes.begin(), specificTimes.end());
+        std::vector<std::pair<DWORD, ObjectTime>> objects(specificTimes.begin(), specificTimes.end());
         std::sort(objects.begin(), objects.end(), [](const auto& a, const auto& b)
         {
-            long long timeA = llround(a.second * 1000.0);
-            long long timeB = llround(b.second * 1000.0);
+            long long timeA = llround(a.second.time * 1000.0);
+            long long timeB = llround(b.second.time * 1000.0);
             return timeA != timeB ? timeA > timeB : a.first < b.first;
         });
 
         shownSpecific.clear();
         for (size_t i = 0; i < objects.size() && i < 20; i++)
         {
-            std::string name = EngineInterface::GetObjectName(objects[i].first);
-            shownSpecific.push_back({ name.empty() ? "(no name)" : name, objects[i].second / frameCount });
+            shownSpecific.push_back({ objects[i].second.name, objects[i].second.time / frameCount });
         }
 
         hasSnapshot = true;
@@ -190,8 +181,8 @@ namespace ClassTicks
     // Called once per frame, the server updated its objects since the last call
     inline void Update()
     {
-        showClassTicks = ReadEngineInt("ShowClassTicks");
-        showTickCounts = ReadEngineInt("ShowTickCounts");
+        showClassTicks = g_engineVars.showClassTicks ? *g_engineVars.showClassTicks : 0;
+        showTickCounts = g_engineVars.showTickCounts ? *g_engineVars.showTickCounts : 0;
 
         bool timing = (showClassTicks > 0 || showTickCounts > 0) && EngineInterface::IsServerRunning();
         if (timing != isTiming)
@@ -204,7 +195,8 @@ namespace ClassTicks
             return;
 
         // The class of ShowClassTicksSpecific is found again when the name changes or the server restarts
-        std::string specific = showClassTicks == 2 ? ReadEngineString("ShowClassTicksSpecific") : "";
+        char** pSpecific = showClassTicks == 2 ? g_engineVars.showClassTicksSpecific : nullptr;
+        std::string specific = pSpecific && *pSpecific ? *pSpecific : "";
         if (specific != specificName || (!specific.empty() && !specificClass))
         {
             specificName = specific;
@@ -347,13 +339,12 @@ static void __cdecl UpdateServerObject_Hook(DWORD hObject)
 static void ApplyClassTicksHook()
 {
     DWORD addr = GetAddress(Addr::Console_UpdateObject);
-    if (addr == 0) return;
 
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
     ClassTicks::ticksToMs = 1000.0 / (double)frequency.QuadPart;
 
-    HookHelper::ApplyHook((void*)addr, &UpdateServerObject_Hook, (LPVOID*)&UpdateServerObject, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)addr, &UpdateServerObject_Hook, (LPVOID*)&UpdateServerObject);
     Console::AddUpdateCallback(&ClassTicks::Update);
     Console::AddOverlay(&ClassTicks::IsActive, &ClassTicks::Render);
 }

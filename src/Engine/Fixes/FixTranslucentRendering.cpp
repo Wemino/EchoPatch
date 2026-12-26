@@ -336,6 +336,39 @@ static int GetThickGlassSide(const ObjectBox& glass, const float* cameraPos, con
     return fabsf(camera) > glass.size[axis] && camera * distance > 0.0f ? -1 : 1;
 }
 
+static bool IsNextToBox(const ObjectBox& box, const ObjectBox& other, const float* cameraPos)
+{
+    for (int edge = 0; edge < 12; edge++)
+    {
+        int axis = edge / 4;
+        int right = (axis + 1) % 3;
+        int up = (axis + 2) % 3;
+        float rightSize = edge & 1 ? box.size[right] : -box.size[right];
+        float upSize = edge & 2 ? box.size[up] : -box.size[up];
+
+        float point[3];
+        for (int i = 0; i < 3; i++)
+            point[i] = box.center[i] - cameraPos[i] + box.axes[right][i] * rightSize + box.axes[up][i] * upSize;
+
+        // Plane through the camera and an edge of the box
+        float plane[3];
+        for (int i = 0; i < 3; i++)
+            plane[i] = box.axes[axis][(i + 1) % 3] * point[(i + 2) % 3] - box.axes[axis][(i + 2) % 3] * point[(i + 1) % 3];
+
+        float boxSide = 0.0f, otherSide = 0.0f;
+        for (int i = 0; i < 3; i++)
+        {
+            boxSide += (box.center[i] - cameraPos[i]) * plane[i];
+            otherSide += (other.center[i] - cameraPos[i]) * plane[i];
+        }
+
+        bool isBoxOnOneSide = fabsf(boxSide) >= GetExtent(box, plane) * 0.999f;
+        if (boxSide * otherSide < 0.0f && isBoxOnOneSide && fabsf(otherSide) >= GetExtent(other, plane)) return true;
+    }
+
+    return false;
+}
+
 static int GetGlassSide(const ObjectBox& glass, const float* cameraPos, const TranslucentObject& translucent)
 {
     const ObjectBox& box = translucent.box;
@@ -359,7 +392,11 @@ static int GetGlassSide(const ObjectBox& glass, const float* cameraPos, const Tr
     float farthest = center[axis] * direction + GetExtent(box, glass.axes[axis]);
     if (farthest <= -fabsf(camera[axis])) return 0;
 
-    for (int i = 0; i < 6; i++)
+    // The front of a thick glass is larger on the screen than the plane through its center
+    bool isThick = glass.size[axis] > GlassMargin;
+    if (isThick && (IsNextToBox(glass, box, cameraPos) || IsNextToBox(box, glass, cameraPos))) return 0;
+
+    for (int i = 0; i < 6 && !isThick; i++)
     {
         int edgeAxis = i / 2;
         float edgeSide = i % 2 ? 1.0f : -1.0f;
@@ -376,7 +413,7 @@ static int GetGlassSide(const ObjectBox& glass, const float* cameraPos, const Tr
     }
 
     int side, centerSide;
-    if (glass.size[axis] > GlassMargin)
+    if (isThick)
     {
         side = GetThickGlassSide(glass, cameraPos, source);
         centerSide = GetThickGlassSide(glass, cameraPos, box.center);
@@ -573,6 +610,20 @@ static void PlanGlassGroups(const float* cameraPos)
         FindPlaces(*glass);
     }
 
+    std::sort(sortedPanes.begin(), sortedPanes.end(), [cameraPos](const GlassPane* a, const GlassPane* b) { return GetGlassDistance(*a, cameraPos) < GetGlassDistance(*b, cameraPos); });
+
+    // Paint between two glasses needs the light of the one behind it first
+    for (GlassPane* back : sortedPanes)
+    {
+        for (const GlassPane* front : sortedPanes)
+        {
+            if (back->last <= front->last || back->first > front->last || !HasPaintBetween(*back, *front)) continue;
+
+            if (GetGlassDistance(*back, cameraPos) > GetGlassDistance(*front, cameraPos))
+                back->last = front->last;
+        }
+    }
+
     std::sort(sortedPanes.begin(), sortedPanes.end(), [cameraPos](const GlassPane* a, const GlassPane* b) { return a->last != b->last ? a->last < b->last : GetGlassDistance(*a, cameraPos) > GetGlassDistance(*b, cameraPos); });
 
     int groupLast = -1;
@@ -611,39 +662,6 @@ static void PlanGlassGroups(const float* cameraPos)
                 glass->group--;
         }
     }
-}
-
-static bool IsNextToBox(const ObjectBox& box, const ObjectBox& other, const float* cameraPos)
-{
-    for (int edge = 0; edge < 12; edge++)
-    {
-        int axis = edge / 4;
-        int right = (axis + 1) % 3;
-        int up = (axis + 2) % 3;
-        float rightSize = edge & 1 ? box.size[right] : -box.size[right];
-        float upSize = edge & 2 ? box.size[up] : -box.size[up];
-
-        float point[3];
-        for (int i = 0; i < 3; i++)
-            point[i] = box.center[i] - cameraPos[i] + box.axes[right][i] * rightSize + box.axes[up][i] * upSize;
-
-        // Plane through the camera and an edge of the box
-        float plane[3];
-        for (int i = 0; i < 3; i++)
-            plane[i] = box.axes[axis][(i + 1) % 3] * point[(i + 2) % 3] - box.axes[axis][(i + 2) % 3] * point[(i + 1) % 3];
-
-        float boxSide = 0.0f, otherSide = 0.0f;
-        for (int i = 0; i < 3; i++)
-        {
-            boxSide += (box.center[i] - cameraPos[i]) * plane[i];
-            otherSide += (other.center[i] - cameraPos[i]) * plane[i];
-        }
-
-        bool isBoxOnOneSide = fabsf(boxSide) >= GetExtent(box, plane) * 0.999f;
-        if (boxSide * otherSide < 0.0f && isBoxOnOneSide && fabsf(otherSide) >= GetExtent(other, plane)) return true;
-    }
-
-    return false;
 }
 
 // Additive objects look the same in any order, multiplied ones too
@@ -781,9 +799,16 @@ static void SortSurfaces(const float* cameraPos)
     }
 }
 
-static bool IsBehindPaint(const TranslucentObject& effect, const TranslucentObject& paint, const float* cameraPos)
+static bool IsInFrontOfPaint(const TranslucentObject& effect, const TranslucentObject& paint, const float* cameraPos)
 {
-    return IsWorldModel(paint.object) && effect.hasBox && GetGlassSide(paint.box, cameraPos, effect) == 1;
+    if (!IsWorldModel(paint.object) || !effect.hasBox) return true;
+
+    // Paint on several walls can be all around the camera
+    int axis = GetOuterAxis(paint.box, cameraPos);
+    if (fabsf(ToGlassSpace(paint.box, axis, cameraPos)) <= paint.box.size[axis]) return true;
+
+    int side = GetGlassSide(paint.box, cameraPos, effect);
+    return side == -1 || side == 2;
 }
 
 // Smoke that comes through a wall is only seen in front of its paint
@@ -891,7 +916,7 @@ static void MovePaintAfterGlass(const float* cameraPos)
 
         for (int back = 0; back < i; back++)
         {
-            if (slots[back] > std::max(slots[i], translucentObjects[back].slot) && IsOrderVisible(cameraPos, translucentObjects[back], translucent) && !IsBehindPaint(translucent, translucentObjects[back], cameraPos))
+            if (slots[back] > std::max(slots[i], translucentObjects[back].slot) && IsOrderVisible(cameraPos, translucentObjects[back], translucent) && IsInFrontOfPaint(translucent, translucentObjects[back], cameraPos))
                 slots[i] = slots[back];
         }
 
@@ -908,7 +933,7 @@ static void MovePaintAfterGlass(const float* cameraPos)
             const TranslucentObject& other = translucentObjects[front];
             bool isPlaced = other.order != OrderDecal || other.slot > 0;
 
-            if (isPlaced && other.slot < slots[i] && IsOrderVisible(cameraPos, translucent, other) && !IsBehindPaint(other, translucent, cameraPos))
+            if (isPlaced && other.slot < slots[i] && IsOrderVisible(cameraPos, translucent, other) && IsInFrontOfPaint(other, translucent, cameraPos))
                 slots[i] = other.slot;
         }
 
@@ -1343,7 +1368,7 @@ static int __fastcall ComputeSortKeys_Hook(int list, int, float* cameraPos, int 
 // The translucent objects behind the glass are drawn before its light, the ones in front after
 static char __fastcall RenderSortedList_Hook(int list, int, int scene, int technique, int variant, void* callback, int userData)
 {
-    if (technique != TechniqueTranslucent || !lightOnlySkipped || list != lightRenderer + 0x60 || scene != lightScene || !GetRendererDevice())
+    if (technique != TechniqueTranslucent || !lightOnlySkipped || list != lightRenderer + 0x60 || scene != lightScene)
         return RenderSortedList(list, scene, technique, variant, callback, userData);
 
     lightOnlySkipped = false;
@@ -1418,15 +1443,13 @@ static void ApplyFixTranslucentRendering()
 {
     if (!FixTranslucentRendering) return;
 
-    bool checkRegion = g_State.CurrentFEARGame == FEAR;
-
     RenderListClear = reinterpret_cast<decltype(RenderListClear)>(GetAddress(Addr::RenderListClear));
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::LightPasses), &LightPasses_Hook, (LPVOID*)&LightPasses, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::BlackLightPass), &BlackLightPass_Hook, (LPVOID*)&BlackLightPass, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderListIsEmpty), &RenderListIsEmpty_Hook, (LPVOID*)&RenderListIsEmpty, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::ComputeSortKeys), &ComputeSortKeys_Hook, (LPVOID*)&ComputeSortKeys, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::LightTranslucentObjects), &LightTranslucentObjects_Hook, (LPVOID*)&LightTranslucentObjects, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::LightTranslucentDirectional), &LightTranslucentDirectional_Hook, (LPVOID*)&LightTranslucentDirectional, checkRegion);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderSortedList), &RenderSortedList_Hook, (LPVOID*)&RenderSortedList, checkRegion);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::LightPasses), &LightPasses_Hook, (LPVOID*)&LightPasses);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::BlackLightPass), &BlackLightPass_Hook, (LPVOID*)&BlackLightPass);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderListIsEmpty), &RenderListIsEmpty_Hook, (LPVOID*)&RenderListIsEmpty);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::ComputeSortKeys), &ComputeSortKeys_Hook, (LPVOID*)&ComputeSortKeys);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::LightTranslucentObjects), &LightTranslucentObjects_Hook, (LPVOID*)&LightTranslucentObjects);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::LightTranslucentDirectional), &LightTranslucentDirectional_Hook, (LPVOID*)&LightTranslucentDirectional);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RenderSortedList), &RenderSortedList_Hook, (LPVOID*)&RenderSortedList);
 }

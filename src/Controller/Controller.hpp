@@ -1,4 +1,6 @@
 #pragma once
+
+#include "../Globals.cpp"
 #include <SDL3/SDL.h>
 
 // ==========================================================
@@ -10,10 +12,13 @@ static constexpr int MAX_COMMAND_ID = 114;
 // Reserved lParam bits (25-28), never set by real key messages
 static constexpr LPARAM SIMULATED_KEY_FLAG = 0x1E000000;
 
+static constexpr int INPUT_LEFT_TRIGGER = SDL_GAMEPAD_BUTTON_COUNT;
+static constexpr int INPUT_RIGHT_TRIGGER = INPUT_LEFT_TRIGGER + 1;
+
 static constexpr wchar_t COMMAND_PROMPT_CHAR = 0xE000;
 static constexpr wchar_t INPUT_STRING_CHAR = 0xE0F0;
 static constexpr wchar_t BUTTON_GLYPH_CHAR = 0xE100;
-static constexpr wchar_t TRIGGER_GLYPH_CHAR = BUTTON_GLYPH_CHAR + SDL_GAMEPAD_BUTTON_COUNT;
+static constexpr wchar_t LAST_GLYPH_CHAR = BUTTON_GLYPH_CHAR + INPUT_RIGHT_TRIGGER;
 
 enum class GamepadStyle
 {
@@ -62,7 +67,6 @@ struct ButtonState
     bool wasHandled = false;
     ULONGLONG pressStartTime = 0;
     ULONGLONG lastRepeatTime = 0;
-    int commandId = -1;
 };
 
 struct RumbleState
@@ -80,10 +84,7 @@ struct TouchpadConfig
 struct ControllerState
 {
     bool isConnected = false;
-    ULONGLONG menuToGameTransitionTime = 0;
-    ButtonState gameButtons[SDL_GAMEPAD_BUTTON_COUNT];
-    ButtonState triggerButtons[2];
-    ButtonState menuButtons[6];
+    ButtonState menuButtons[7];
     ButtonState leftShoulderState;
     ButtonState rightShoulderState;
     bool commandActive[MAX_COMMAND_ID + 1] = { false };
@@ -91,14 +92,6 @@ struct ControllerState
     ULONGLONG lastTouchpadInputTime = 0;
     bool touchpadCursorActive = false;
     RumbleState rumble;
-};
-
-struct ButtonPromptInfo
-{
-    const wchar_t* buttonName;
-    bool isHoldAction;
-    bool isTrigger;
-    int index;
 };
 
 // ==========================================================
@@ -123,6 +116,7 @@ SDL_Gamepad* GetGamepad();
 const GamepadCapabilities& GetCapabilities();
 GamepadStyle GetGamepadStyle();
 bool IsControllerConnected();
+bool IsGameplayInputActive();
 
 // ==========================================================
 // Accessors - Gyro
@@ -136,14 +130,7 @@ const GyroState& GetGyroState();
 // Accessors - Touchpad
 // ==========================================================
 
-bool HasTouchpad();
 bool IsTouchpadRecentlyUsed();
-
-// ==========================================================
-// Accessors - Rumble
-// ==========================================================
-
-bool IsRumbleEnabled();
 
 // ==========================================================
 // Configuration - Gyro
@@ -175,21 +162,12 @@ void GetProcessedGyroDelta(float& outYaw, float& outPitch);
 void PollController();
 
 // ==========================================================
-// Configuration
-// ==========================================================
-
-void ConfigureButton(int buttonIndex, int commandId, int holdCommandId = -1, int holdTimeMs = 0);
-void ConfigureTrigger(int triggerIndex, int commandId, int holdCommandId = -1, int holdTimeMs = 0);
-
-// ==========================================================
 // Utilities
 // ==========================================================
 
-const wchar_t* GetGamepadButtonName(int commandId, bool shortName);
-ButtonPromptInfo GetGamepadButtonPromptInfo(int commandId, bool shortName);
 const wchar_t* GetGamepadButtonPrompt(int commandId, bool shortName);
-const wchar_t* GetGamepadInputName(bool isTrigger, int index, bool shortName);
-wchar_t GetGamepadButtonGlyph(bool isTrigger, int index);
+const wchar_t* GetGamepadInputName(int input, bool shortName);
+wchar_t GetGamepadButtonGlyph(int input);
 SDL_GamepadButton GetGamepadMenuButton(bool isConfirm);
 void RefreshGamepadPrompts();
 void SetGamepadRumble(Uint16 lowFreq, Uint16 highFreq, Uint32 durationMs, int priority = 0);

@@ -8,6 +8,7 @@
 #include "DX12Resources.cpp"
 #include "DX12Device.cpp"
 #include "DX12Direct3D9.cpp"
+#include "../Extra/LoadASIPlugins.cpp"
 
 // ===========================
 // DX12Mode

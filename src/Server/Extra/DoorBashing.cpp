@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 // ActiveWorldModel
 static constexpr int AWMDamageAggregateOffset = 0x20;
@@ -23,10 +24,12 @@ static constexpr int DamageTypeExplode = 5;
 static constexpr int DamageTypeMelee = 8;
 static constexpr int DamageTypeRifleButt = 10;
 
-static DWORD doorBashLTServerAddr = 0;
-static int doorBashHandleToObjectOffset = 0;
-static int doorBashGetFrameTimeOffset = 0;
-static int doorBashGetTimeMSOffset = 0;
+// ILTCommon::GetObjectFlags, OFT_User and USRFLG_CAN_ACTIVATE
+static constexpr DWORD CommonGetObjectFlagsOffset = 0xC;
+static constexpr int ObjectFlagTypeUser = 2;
+static constexpr uint32_t UserFlagCanActivate = 0x100;
+
+static DWORD doorBashCommonLTAddr = 0;
 static DWORD doorToggleStateAddr = 0;
 static int doorBashPending = 0;
 static uint32_t doorBashFrameTimeMS = 0;
@@ -41,32 +44,6 @@ bool(__thiscall* AWMCalcAngle)(int, float*, float, float, float, float, float) =
 // =============
 // DoorBashing
 // =============
-
-static int DoorBashHandleToObject(int hObject)
-{
-    using HandleToObject_t = int(__cdecl*)(int);
-    int ltServer = MemoryHelper::ReadMemory<int>(doorBashLTServerAddr);
-    HandleToObject_t handleToObject = *reinterpret_cast<HandleToObject_t*>(ltServer + doorBashHandleToObjectOffset);
-    return handleToObject(hObject);
-}
-
-static float DoorBashGetFrameTime()
-{
-    using GetFrameTime_t = float(__thiscall*)(int);
-    int ltServer = MemoryHelper::ReadMemory<int>(doorBashLTServerAddr);
-    auto vtable = *reinterpret_cast<uintptr_t*>(ltServer);
-    GetFrameTime_t getFrameTime = reinterpret_cast<GetFrameTime_t>(*reinterpret_cast<uintptr_t*>(vtable + doorBashGetFrameTimeOffset));
-    return getFrameTime(ltServer);
-}
-
-static uint32_t DoorBashGetTimeMS()
-{
-    using GetTimeMS_t = uint32_t(__thiscall*)(int);
-    int ltServer = MemoryHelper::ReadMemory<int>(doorBashLTServerAddr);
-    auto vtable = *reinterpret_cast<uintptr_t*>(ltServer);
-    GetTimeMS_t getTimeMS = reinterpret_cast<GetTimeMS_t>(*reinterpret_cast<uintptr_t*>(vtable + doorBashGetTimeMSOffset));
-    return getTimeMS(ltServer);
-}
 
 // Extraction Point's Bounce waveform, the door swings open 4x faster then rebounds three times
 static float GetBounceSpeed(float fRate, float fPercent)
@@ -100,7 +77,7 @@ static bool __fastcall AWMCalcAngle_Hook(int thisPtr, int, float* pAngle, float 
         fRate /= fTotalTime;
     }
 
-    *pAngle += GetBounceSpeed(fRate, fPercent) * DoorBashGetFrameTime();
+    *pAngle += GetBounceSpeed(fRate, fPercent) * EngineInterface::Call<float>(EngineInterface::GetServer(), EngineInterface::Slot::GetFrameTime);
     if (fDir > 0.0f ? *pAngle > fTarget : *pAngle < fTarget)
     {
         *pAngle = fTarget;
@@ -158,13 +135,15 @@ static void __fastcall DestructibleDoDamage_Hook(int thisPtr, int, int pDamage)
 {
     DestructibleDoDamage(thisPtr, pDamage);
 
+    if (!DoorBashing) return;
+
     int eType = *reinterpret_cast<int*>(pDamage + DamageTypeOffset);
     float fDamage = *reinterpret_cast<float*>(pDamage + DamageAmountOffset);
     if (!(fDamage > 0.0f) || (eType != DamageTypeMelee && eType != DamageTypeRifleButt && eType != DamageTypeExplode))
         return;
 
     int hDamager = *reinterpret_cast<int*>(pDamage + DamageDamagerOffset);
-    int pDoor = DoorBashHandleToObject(*reinterpret_cast<int*>(thisPtr + DestructibleObjectOffset));
+    int pDoor = EngineInterface::HandleToObject(*reinterpret_cast<int*>(thisPtr + DestructibleObjectOffset));
     if (!hDamager || !pDoor || pDoor + AWMDamageAggregateOffset != thisPtr)
         return;
 
@@ -173,7 +152,7 @@ static void __fastcall DestructibleDoDamage_Hook(int thisPtr, int, int pDamage)
     if (*reinterpret_cast<DWORD*>(vtable + 0xBC) != doorToggleStateAddr || *reinterpret_cast<uint8_t*>(pDoor + AWMTypeOffset) != AWMTypeRotating)
         return;
 
-    uint32_t nTimeMS = DoorBashGetTimeMS();
+    uint32_t nTimeMS = EngineInterface::Call<uint32_t>(EngineInterface::GetServer(), EngineInterface::Slot::GetTimeMS);
     if (nTimeMS != doorBashFrameTimeMS)
     {
         doorBashFrameDamage.clear();
@@ -190,6 +169,12 @@ static void __fastcall DestructibleDoDamage_Hook(int thisPtr, int, int pDamage)
     if (nState != AWMStateOff && nState != AWMStatePowerOff)
         return;
 
+    // Cleared by the 'CANACTIVATE' command of the levels, the use key needs it too
+    uint32_t dwFlags = 0;
+    EngineInterface::CallOffset<int>(MemoryHelper::ReadMemory<DWORD>(doorBashCommonLTAddr), CommonGetObjectFlagsOffset, *reinterpret_cast<int*>(thisPtr + DestructibleObjectOffset), ObjectFlagTypeUser, &dwFlags);
+    if (!(dwFlags & UserFlagCanActivate))
+        return;
+
     // Opens like a use by the damager, the door stays shut when locked or when it can't be used
     using Activate_t = void(__thiscall*)(int, int);
     Activate_t activate = reinterpret_cast<Activate_t>(*reinterpret_cast<uintptr_t*>(vtable + 0xC4));
@@ -201,7 +186,7 @@ static void __fastcall DestructibleDoDamage_Hook(int thisPtr, int, int pDamage)
 static void ApplyDoorBashingServerPatch()
 {
     // Extraction Point and Perseus Mandate already have it
-    if (!DoorBashing || g_State.CurrentFEARGame != FEAR) return;
+    if ((!DoorBashing && !EchoPatchMenu) || g_State.CurrentFEARGame != FEAR) return;
 
     doorBashPending = 0;
     doorBashFrameTimeMS = 0;
@@ -212,18 +197,17 @@ static void ApplyDoorBashingServerPatch()
     DWORD addr_SetPowerOnActivatorPos = ScanModuleSignature(g_State.GameServer, "8D 7C 24 54 57 50 FF 52 20 8B 0D ?? ?? ?? ?? 8B 01 8D 54 24 60 52 8B 56 08 52 FF 50 20 8B 86 60 02 00 00", "DoorBashing_SetPowerOnActivatorPos");
     DWORD addr_DoDamage = ScanModuleSignature(g_State.GameServer, "83 EC 20 53 55 56 57 8B 7C 24 34 8B 6F 04 8B 5F 14 8B F1 8D 47 44", "DoorBashing_DoDamage");
     DWORD addr_DoorToggleState = ScanModuleSignature(g_State.GameServer, "68 FF 00 00 00 68 00 00 80 BF 6A 01 E8 ?? ?? ?? ?? C2 08 00", "DoorBashing_DoorToggleState");
+    DWORD addr_SetCanActivate = ScanModuleSignature(g_State.GameServer, "53 8A 5C 24 08 F6 DB 56 57 68 00 01 00 00 8B F9 8B 0D ?? ?? ?? ??", "DoorBashing_SetCanActivate");
 
     if (addr_GetWaveformValue == 0 ||
         addr_CalcAngle == 0 ||
         addr_SetPowerOnActivatorPos == 0 ||
         addr_DoDamage == 0 ||
-        addr_DoorToggleState == 0)
+        addr_DoorToggleState == 0 ||
+        addr_SetCanActivate == 0)
         return;
 
-    doorBashLTServerAddr = MemoryHelper::ReadMemory<DWORD>(addr_CalcAngle + 0x66);
-    doorBashGetFrameTimeOffset = MemoryHelper::ReadMemory<int>(addr_CalcAngle + 0x6E);
-    doorBashHandleToObjectOffset = MemoryHelper::ReadMemory<uint8_t>(addr_DoDamage + 0x48);
-    doorBashGetTimeMSOffset = MemoryHelper::ReadMemory<int>(addr_DoDamage + 0x64);
+    doorBashCommonLTAddr = MemoryHelper::ReadMemory<DWORD>(addr_SetCanActivate + 0x12);
     doorToggleStateAddr = addr_DoorToggleState;
     DoorHandleLinkToggleState = reinterpret_cast<decltype(DoorHandleLinkToggleState)>(MemoryHelper::ResolveRelativeAddress(addr_DoorToggleState, 0xD));
 

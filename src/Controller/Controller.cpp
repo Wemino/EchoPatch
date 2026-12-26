@@ -1,14 +1,15 @@
-#define NOMINMAX
-
-#include <Windows.h>
+#include "../Globals.cpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <fstream>
 #include <sstream>
 
-#include "../Globals.cpp"
 #include "Controller.hpp"
+#include "ControllerBindings.cpp"
 #include "../Client/Client.hpp"
+
+using ControllerBindings::Binding;
+using ControllerBindings::s_bindings;
 
 // ==========================================================
 // Global State
@@ -25,7 +26,6 @@ static constexpr Sint16 STICK_DEADZONE = 16384;
 static constexpr Sint16 TRIGGER_THRESHOLD = 8000;
 static constexpr ULONGLONG MENU_REPEAT_DELAY = 500;
 static constexpr ULONGLONG MENU_REPEAT_RATE = 100;
-static constexpr ULONGLONG TRANSITION_GRACE_PERIOD = 200;
 
 // ==========================================================
 // Static State - Controller
@@ -135,35 +135,37 @@ static std::string s_currentControllerSerial;
 
 struct TouchpadState
 {
-    bool wasDown = false;
+    int finger = -1;
     float lastX = 0.0f;
     float lastY = 0.0f;
+    float moveX = 0.0f;
+    float moveY = 0.0f;
 };
 
 static constexpr int MAX_TOUCHPADS = 2;
 static constexpr int MAX_FINGERS = 2;
 
-static TouchpadState s_touchpadFinger[MAX_TOUCHPADS][MAX_FINGERS];
-static bool s_wasTouchpadPressed[MAX_TOUCHPADS] = {};
+static TouchpadState s_touchpads[MAX_TOUCHPADS];
+static bool s_isTouchpadPressed = false;
 
 // ==========================================================
-// Static State - Button Mappings
+// Static State - Input
 // ==========================================================
 
-static int s_buttonCommands[SDL_GAMEPAD_BUTTON_COUNT] = {};
-static int s_triggerCommands[2] = {};
+enum class InputMode
+{
+    None,
+    Game,
+    Menu,
+    MessageBox
+};
 
-static int s_buttonHoldCommands[SDL_GAMEPAD_BUTTON_COUNT] = {};
-static int s_buttonHoldTimes[SDL_GAMEPAD_BUTTON_COUNT] = {};
-static int s_triggerHoldCommands[2] = {};
-static int s_triggerHoldTimes[2] = {};
+static constexpr int INPUT_STICK_UP = INPUT_RIGHT_TRIGGER + 1;
+static_assert(INPUT_STICK_UP + 4 <= 32);
 
-// ==========================================================
-// Static State - Hold Tracking
-// ==========================================================
-
-static bool s_buttonHoldTriggered[SDL_GAMEPAD_BUTTON_COUNT] = {};
-static bool s_triggerHoldTriggered[2] = {};
+static InputMode s_inputMode = InputMode::None;
+static Uint32 s_inputs = 0;
+static Uint32 s_ignoredInputs = 0;
 
 // ==========================================================
 // Button Names
@@ -175,90 +177,86 @@ struct ButtonNames
     const wchar_t* longName;
 };
 
-struct ButtonNameSet
-{
-    ButtonNames buttons[SDL_GAMEPAD_BUTTON_COUNT];
-    ButtonNames triggers[2];
-};
+using ButtonNameSet = std::array<ButtonNames, INPUT_RIGHT_TRIGGER + 1>;
 
 static const ButtonNameSet s_xboxNames = []()
 {
     ButtonNameSet set = {};
-    set.buttons[SDL_GAMEPAD_BUTTON_SOUTH] = { L"A", L"A Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_EAST] = { L"B", L"B Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_WEST] = { L"X", L"X Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_NORTH] = { L"Y", L"Y Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = { L"LB", L"Left Bumper" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = { L"RB", L"Right Bumper" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_STICK] = { L"LS", L"Left Stick" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_STICK] = { L"RS", L"Right Stick" };
-    set.buttons[SDL_GAMEPAD_BUTTON_BACK] = { L"Back", L"Back Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_START] = { L"Start", L"Start Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_UP] = { L"D-Up", L"D-Pad Up" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_DOWN] = { L"D-Down", L"D-Pad Down" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_LEFT] = { L"D-Left", L"D-Pad Left" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = { L"D-Right", L"D-Pad Right" };
-    set.buttons[SDL_GAMEPAD_BUTTON_MISC1] = { L"Share", L"Share Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = { L"P1", L"Paddle 1" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = { L"P3", L"Paddle 3" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = { L"P2", L"Paddle 2" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = { L"P4", L"Paddle 4" };
-    set.triggers[0] = { L"LT", L"Left Trigger" };
-    set.triggers[1] = { L"RT", L"Right Trigger" };
+    set[SDL_GAMEPAD_BUTTON_SOUTH] = { L"A", L"A Button" };
+    set[SDL_GAMEPAD_BUTTON_EAST] = { L"B", L"B Button" };
+    set[SDL_GAMEPAD_BUTTON_WEST] = { L"X", L"X Button" };
+    set[SDL_GAMEPAD_BUTTON_NORTH] = { L"Y", L"Y Button" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = { L"LB", L"Left Bumper" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = { L"RB", L"Right Bumper" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_STICK] = { L"LS", L"Left Stick" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_STICK] = { L"RS", L"Right Stick" };
+    set[SDL_GAMEPAD_BUTTON_BACK] = { L"Back", L"Back Button" };
+    set[SDL_GAMEPAD_BUTTON_START] = { L"Start", L"Start Button" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_UP] = { L"D-Up", L"D-Pad Up" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_DOWN] = { L"D-Down", L"D-Pad Down" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_LEFT] = { L"D-Left", L"D-Pad Left" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = { L"D-Right", L"D-Pad Right" };
+    set[SDL_GAMEPAD_BUTTON_MISC1] = { L"Share", L"Share Button" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = { L"P1", L"Paddle 1" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = { L"P3", L"Paddle 3" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = { L"P2", L"Paddle 2" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = { L"P4", L"Paddle 4" };
+    set[INPUT_LEFT_TRIGGER] = { L"LT", L"Left Trigger" };
+    set[INPUT_RIGHT_TRIGGER] = { L"RT", L"Right Trigger" };
     return set;
 }();
 
 static const ButtonNameSet s_playstationNames = []()
 {
     ButtonNameSet set = {};
-    set.buttons[SDL_GAMEPAD_BUTTON_SOUTH] = { L"Cross", L"Cross Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_EAST] = { L"Circle", L"Circle Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_WEST] = { L"Square", L"Square Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_NORTH] = { L"Triangle", L"Triangle Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = { L"L1", L"L1 Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = { L"R1", L"R1 Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_STICK] = { L"L3", L"L3 Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_STICK] = { L"R3", L"R3 Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_BACK] = { L"Share", L"Share Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_START] = { L"Options", L"Options Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_UP] = { L"D-Up", L"D-Pad Up" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_DOWN] = { L"D-Down", L"D-Pad Down" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_LEFT] = { L"D-Left", L"D-Pad Left" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = { L"D-Right", L"D-Pad Right" };
-    set.buttons[SDL_GAMEPAD_BUTTON_MISC1] = { L"Mic", L"Microphone Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = { L"P1", L"Paddle 1" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = { L"P3", L"Paddle 3" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = { L"P2", L"Paddle 2" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = { L"P4", L"Paddle 4" };
-    set.triggers[0] = { L"L2", L"L2 Trigger" };
-    set.triggers[1] = { L"R2", L"R2 Trigger" };
+    set[SDL_GAMEPAD_BUTTON_SOUTH] = { L"Cross", L"Cross Button" };
+    set[SDL_GAMEPAD_BUTTON_EAST] = { L"Circle", L"Circle Button" };
+    set[SDL_GAMEPAD_BUTTON_WEST] = { L"Square", L"Square Button" };
+    set[SDL_GAMEPAD_BUTTON_NORTH] = { L"Triangle", L"Triangle Button" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = { L"L1", L"L1 Button" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = { L"R1", L"R1 Button" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_STICK] = { L"L3", L"L3 Button" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_STICK] = { L"R3", L"R3 Button" };
+    set[SDL_GAMEPAD_BUTTON_BACK] = { L"Share", L"Share Button" };
+    set[SDL_GAMEPAD_BUTTON_START] = { L"Options", L"Options Button" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_UP] = { L"D-Up", L"D-Pad Up" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_DOWN] = { L"D-Down", L"D-Pad Down" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_LEFT] = { L"D-Left", L"D-Pad Left" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = { L"D-Right", L"D-Pad Right" };
+    set[SDL_GAMEPAD_BUTTON_MISC1] = { L"Mic", L"Microphone Button" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = { L"P1", L"Paddle 1" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = { L"P3", L"Paddle 3" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = { L"P2", L"Paddle 2" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = { L"P4", L"Paddle 4" };
+    set[INPUT_LEFT_TRIGGER] = { L"L2", L"L2 Trigger" };
+    set[INPUT_RIGHT_TRIGGER] = { L"R2", L"R2 Trigger" };
     return set;
 }();
 
 static const ButtonNameSet s_nintendoNames = []()
 {
     ButtonNameSet set = {};
-    set.buttons[SDL_GAMEPAD_BUTTON_SOUTH] = { L"B", L"B Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_EAST] = { L"A", L"A Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_WEST] = { L"Y", L"Y Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_NORTH] = { L"X", L"X Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = { L"L", L"L Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = { L"R", L"R Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_STICK] = { L"LS", L"Left Stick" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_STICK] = { L"RS", L"Right Stick" };
-    set.buttons[SDL_GAMEPAD_BUTTON_BACK] = { L"-", L"- Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_START] = { L"+", L"+ Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_UP] = { L"D-Up", L"D-Pad Up" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_DOWN] = { L"D-Down", L"D-Pad Down" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_LEFT] = { L"D-Left", L"D-Pad Left" };
-    set.buttons[SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = { L"D-Right", L"D-Pad Right" };
-    set.buttons[SDL_GAMEPAD_BUTTON_MISC1] = { L"Capture", L"Capture Button" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = { L"P1", L"Paddle 1" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = { L"P3", L"Paddle 3" };
-    set.buttons[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = { L"P2", L"Paddle 2" };
-    set.buttons[SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = { L"P4", L"Paddle 4" };
-    set.triggers[0] = { L"ZL", L"ZL Trigger" };
-    set.triggers[1] = { L"ZR", L"ZR Trigger" };
+    set[SDL_GAMEPAD_BUTTON_SOUTH] = { L"B", L"B Button" };
+    set[SDL_GAMEPAD_BUTTON_EAST] = { L"A", L"A Button" };
+    set[SDL_GAMEPAD_BUTTON_WEST] = { L"Y", L"Y Button" };
+    set[SDL_GAMEPAD_BUTTON_NORTH] = { L"X", L"X Button" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = { L"L", L"L Button" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = { L"R", L"R Button" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_STICK] = { L"LS", L"Left Stick" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_STICK] = { L"RS", L"Right Stick" };
+    set[SDL_GAMEPAD_BUTTON_BACK] = { L"-", L"- Button" };
+    set[SDL_GAMEPAD_BUTTON_START] = { L"+", L"+ Button" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_UP] = { L"D-Up", L"D-Pad Up" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_DOWN] = { L"D-Down", L"D-Pad Down" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_LEFT] = { L"D-Left", L"D-Pad Left" };
+    set[SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = { L"D-Right", L"D-Pad Right" };
+    set[SDL_GAMEPAD_BUTTON_MISC1] = { L"Capture", L"Capture Button" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1] = { L"P1", L"Paddle 1" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_PADDLE1] = { L"P3", L"Paddle 3" };
+    set[SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2] = { L"P2", L"Paddle 2" };
+    set[SDL_GAMEPAD_BUTTON_LEFT_PADDLE2] = { L"P4", L"Paddle 4" };
+    set[INPUT_LEFT_TRIGGER] = { L"ZL", L"ZL Trigger" };
+    set[INPUT_RIGHT_TRIGGER] = { L"ZR", L"ZR Trigger" };
     return set;
 }();
 
@@ -541,21 +539,7 @@ static void ResetControllerState()
     s_gyroCalibrationSavedThisSession = false;
     s_currentControllerSerial.clear();
 
-    for (int tp = 0; tp < MAX_TOUCHPADS; tp++)
-    {
-        for (int f = 0; f < MAX_FINGERS; f++)
-        {
-            s_touchpadFinger[tp][f] = TouchpadState();
-        }
-        s_wasTouchpadPressed[tp] = false;
-    }
-
-    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
-    {
-        s_buttonHoldTriggered[i] = false;
-    }
-    s_triggerHoldTriggered[0] = false;
-    s_triggerHoldTriggered[1] = false;
+    s_inputMode = InputMode::None;
 }
 
 // ==========================================================
@@ -647,24 +631,6 @@ bool IsGyroEnabled()
 const GyroState& GetGyroState()
 {
     return s_gyroState;
-}
-
-// ==========================================================
-// Accessors - Rumble
-// ==========================================================
-
-bool IsRumbleEnabled()
-{
-    return s_rumbleEnabled;
-}
-
-// ==========================================================
-// Accessors - Touchpad
-// ==========================================================
-
-bool HasTouchpad()
-{
-    return s_capabilities.hasTouchpad;
 }
 
 // ==========================================================
@@ -1196,86 +1162,12 @@ void GetProcessedGyroDelta(float& outYaw, float& outPitch)
 // Internal Helpers
 // ==========================================================
 
-static bool IsInTransitionPeriod()
-{
-    if (g_Controller.menuToGameTransitionTime == 0)
-        return false;
-
-    return (GetTickCount64() - g_Controller.menuToGameTransitionTime) < TRANSITION_GRACE_PERIOD;
-}
-
 static void NotifyHUDConnectionChange()
 {
     HUDWeaponListUpdateTriggerNames(g_State.CHUDWeaponList);
     HUDGrenadeListUpdateTriggerNames(g_State.CHUDGrenadeList);
     HUDSwapUpdateTriggerName();
     RefreshButtonGlyphs();
-}
-
-static void ClearMenuButtonStates()
-{
-    for (int i = 0; i < 6; i++)
-    {
-        g_Controller.menuButtons[i] = {};
-    }
-}
-
-static void ReleaseAllGameButtons()
-{
-    auto ReleaseInput = [](ButtonState& btnState, bool& holdTriggered, int commandId, int holdCommandId, int holdTime)
-    {
-        if (!btnState.isPressed) return;
-
-        bool hasHoldAction = (holdCommandId >= 0 && holdTime > 0);
-
-        if (hasHoldAction)
-        {
-            // Only release hold action if it was triggered
-            if (holdTriggered)
-            {
-                int holdSimulatedKey = GetSimulatedKey(holdCommandId);
-                if (holdSimulatedKey != 0)
-                {
-                    PostMessage(g_State.hWnd, WM_KEYUP, holdSimulatedKey, SIMULATED_KEY_FLAG);
-                }
-                else
-                {
-                    g_Controller.commandActive[holdCommandId] = false;
-                    OnCommandOff(g_State.pGameClientShell, holdCommandId);
-                }
-            }
-            // If hold wasn't triggered, tap action was never started, nothing to release
-        }
-        else
-        {
-            // No hold action, release tap action
-            int simulatedKey = GetSimulatedKey(commandId);
-            if (simulatedKey != 0)
-            {
-                PostMessage(g_State.hWnd, WM_KEYUP, simulatedKey, SIMULATED_KEY_FLAG);
-            }
-            else if (commandId > 0)
-            {
-                g_Controller.commandActive[commandId] = false;
-                OnCommandOff(g_State.pGameClientShell, commandId);
-            }
-        }
-
-        btnState = {};
-        holdTriggered = false;
-    };
-
-    // Release all held gamepad buttons
-    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
-    {
-        ReleaseInput(g_Controller.gameButtons[i], s_buttonHoldTriggered[i], g_Controller.gameButtons[i].commandId, s_buttonHoldCommands[i], s_buttonHoldTimes[i]);
-    }
-
-    // Release all held triggers
-    for (int i = 0; i < 2; i++)
-    {
-        ReleaseInput(g_Controller.triggerButtons[i], s_triggerHoldTriggered[i], g_Controller.triggerButtons[i].commandId, s_triggerHoldCommands[i], s_triggerHoldTimes[i]);
-    }
 }
 
 static int GetStickDirectionValue(int direction)
@@ -1292,6 +1184,118 @@ static int GetStickDirectionValue(int direction)
         case 2: return std::max(-lx, -rx); // Left
         case 3: return std::max(lx, rx);   // Right
         default: return 0;
+    }
+}
+
+static Uint32 ReadInputs()
+{
+    Uint32 inputs = 0;
+
+    // Released at a lower value, an axis near the threshold would switch every frame
+    auto addAxis = [&inputs](int input, int value, int threshold)
+    {
+        Uint32 bit = 1u << input;
+        if (value > ((s_inputs & bit) ? threshold * 3 / 4 : threshold))
+        {
+            inputs |= bit;
+        }
+    };
+
+    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
+    {
+        if (SDL_GetGamepadButton(s_pGamepad, static_cast<SDL_GamepadButton>(i)))
+        {
+            inputs |= 1u << i;
+        }
+    }
+
+    addAxis(INPUT_LEFT_TRIGGER, SDL_GetGamepadAxis(s_pGamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER), TRIGGER_THRESHOLD);
+    addAxis(INPUT_RIGHT_TRIGGER, SDL_GetGamepadAxis(s_pGamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), TRIGGER_THRESHOLD);
+
+    for (int i = 0; i < 4; i++)
+    {
+        addAxis(INPUT_STICK_UP + i, GetStickDirectionValue(i), STICK_DEADZONE);
+    }
+
+    return inputs;
+}
+
+static bool IsInputPressed(int input)
+{
+    return (s_inputs & ~s_ignoredInputs) & (1u << input);
+}
+
+static InputMode GetInputMode()
+{
+    if (!g_State.pIsMsgBoxVisible || !g_Controller.isConnected || g_State.isConsoleOpen || GetForegroundWindow() != g_State.hWnd)
+        return InputMode::None;
+
+    if (*g_State.pIsMsgBoxVisible)
+        return InputMode::MessageBox;
+
+    return g_State.isPlaying ? InputMode::Game : InputMode::Menu;
+}
+
+// Held inputs do nothing until released, the same rule as 'CBindMgr::ClearAllCommands'
+static void SetInputMode(InputMode mode)
+{
+    s_inputMode = mode;
+    s_ignoredInputs = s_inputs;
+
+    for (Binding& binding : s_bindings)
+    {
+        binding.isPressed = false;
+    }
+
+    for (ButtonState& state : g_Controller.menuButtons)
+    {
+        state = {};
+    }
+
+    for (TouchpadState& touchpad : s_touchpads)
+    {
+        touchpad = {};
+    }
+}
+
+bool IsGameplayInputActive()
+{
+    // Input lock of the bind manager
+    return s_inputMode == InputMode::Game && (!g_State.pBindMgr || *(bool*)(g_State.pBindMgr + 0x4C));
+}
+
+static void UpdateCommands(const bool (&isOn)[MAX_COMMAND_ID + 1])
+{
+    bool isLocked = s_inputMode == InputMode::Game && !IsGameplayInputActive();
+
+    for (int i = 0; i <= MAX_COMMAND_ID; i++)
+    {
+        if (isOn[i] == g_Controller.commandActive[i])
+            continue;
+
+        // like 'CBindMgr::Update'
+        int simulatedKey = GetSimulatedKey(i);
+        if (isLocked && simulatedKey == 0)
+            continue;
+
+        g_Controller.commandActive[i] = isOn[i];
+
+        if (simulatedKey != 0)
+        {
+            if (isOn[i])
+            {
+                PostMessage(g_State.hWnd, WM_KEYDOWN, simulatedKey, SIMULATED_KEY_FLAG);
+                PostMessage(g_State.hWnd, WM_KEYUP, simulatedKey, SIMULATED_KEY_FLAG);
+            }
+        }
+        else if (isOn[i])
+        {
+            OnCommandOn(g_State.pGameClientShell, i);
+        }
+        else
+        {
+            OnCommandOff(g_State.pGameClientShell, i);
+        }
     }
 }
 
@@ -1341,15 +1345,37 @@ bool ShouldShowControllerPrompts()
 // Processing - Touchpad
 // ==========================================================
 
-static void ProcessTouchpadMouse()
+static void ShowTouchpadCursor(bool isVisible)
 {
-    if (!s_pGamepad || !s_capabilities.hasTouchpad || !TouchpadEnabled)
+    if (g_Controller.touchpadCursorActive == isVisible || !g_State.pUseCursor)
         return;
 
+    if (isVisible && (!ShouldShowControllerPrompts() || !g_State.isAllowedToUseCursor))
+        return;
+
+    g_Controller.touchpadCursorActive = isVisible;
+    UseCursor(g_State.pUseCursor, isVisible, g_State.shouldLockCursorToCenter);
+}
+
+static void SendTouchpadInput(DWORD flags, LONG x = 0, LONG y = 0)
+{
+    INPUT input = {};
+    input.type = INPUT_MOUSE;
+    input.mi.dwFlags = flags;
+    input.mi.dx = x;
+    input.mi.dy = y;
+    SendInput(1, &input, sizeof(INPUT));
+
+    g_Controller.lastTouchpadInputTime = GetTickCount64();
+}
+
+static void ProcessTouchpadMouse()
+{
     int numTouchpads = SDL_GetNumGamepadTouchpads(s_pGamepad);
 
     for (int tp = 0; tp < numTouchpads && tp < MAX_TOUCHPADS; tp++)
     {
+        TouchpadState& touchpad = s_touchpads[tp];
         int numFingers = SDL_GetNumGamepadTouchpadFingers(s_pGamepad, tp);
 
         for (int finger = 0; finger < numFingers && finger < MAX_FINGERS; finger++)
@@ -1357,96 +1383,61 @@ static void ProcessTouchpadMouse()
             bool fingerDown = false;
             float x = 0.0f, y = 0.0f, pressure = 0.0f;
 
-            if (SDL_GetGamepadTouchpadFinger(s_pGamepad, tp, finger, &fingerDown, &x, &y, &pressure))
+            if (!SDL_GetGamepadTouchpadFinger(s_pGamepad, tp, finger, &fingerDown, &x, &y, &pressure))
+                continue;
+
+            if (!fingerDown)
             {
-                if (fingerDown)
+                if (touchpad.finger == finger)
                 {
-                    if (s_touchpadFinger[tp][finger].wasDown)
-                    {
-                        float deltaX = (x - s_touchpadFinger[tp][finger].lastX) * g_TouchpadConfig.currentWidth;
-                        float deltaY = (y - s_touchpadFinger[tp][finger].lastY) * g_TouchpadConfig.currentHeight;
-
-                        if (deltaX != 0.0f || deltaY != 0.0f)
-                        {
-                            g_Controller.lastTouchpadInputTime = GetTickCount64();
-
-                            // Show cursor in menus while using touchpad
-                            if (ShouldShowControllerPrompts() && g_State.isAllowedToUseCursor && !g_Controller.touchpadCursorActive && g_State.pUseCursor)
-                            {
-                                g_Controller.touchpadCursorActive = true;
-                                UseCursor(g_State.pUseCursor, true, g_State.shouldLockCursorToCenter);
-                            }
-
-                            INPUT input = {};
-                            input.type = INPUT_MOUSE;
-                            input.mi.dwFlags = MOUSEEVENTF_MOVE;
-                            input.mi.dx = static_cast<LONG>(deltaX);
-                            input.mi.dy = static_cast<LONG>(deltaY);
-                            SendInput(1, &input, sizeof(INPUT));
-                        }
-                    }
-
-                    s_touchpadFinger[tp][finger].lastX = x;
-                    s_touchpadFinger[tp][finger].lastY = y;
-                    s_touchpadFinger[tp][finger].wasDown = true;
+                    touchpad.finger = -1;
                 }
-                else
-                {
-                    s_touchpadFinger[tp][finger].wasDown = false;
-                }
+
+                continue;
+            }
+
+            if (touchpad.finger < 0)
+            {
+                touchpad = { finger, x, y };
+            }
+
+            if (touchpad.finger != finger)
+                continue;
+
+            touchpad.moveX += (x - touchpad.lastX) * g_TouchpadConfig.currentWidth;
+            touchpad.moveY += (y - touchpad.lastY) * g_TouchpadConfig.currentHeight;
+            touchpad.lastX = x;
+            touchpad.lastY = y;
+
+            LONG moveX = static_cast<LONG>(touchpad.moveX);
+            LONG moveY = static_cast<LONG>(touchpad.moveY);
+
+            if (moveX != 0 || moveY != 0)
+            {
+                touchpad.moveX -= moveX;
+                touchpad.moveY -= moveY;
+
+                // Show cursor in menus while using touchpad
+                ShowTouchpadCursor(true);
+                SendTouchpadInput(MOUSEEVENTF_MOVE, moveX, moveY);
             }
         }
     }
 }
 
-static void ProcessTouchpadClick()
+static void UpdateTouchpadClick(bool isPressed)
 {
-    if (!s_pGamepad || !s_capabilities.hasTouchpad || !TouchpadEnabled)
+    if (isPressed == s_isTouchpadPressed)
         return;
 
-    bool isPressed = SDL_GetGamepadButton(s_pGamepad, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+    s_isTouchpadPressed = isPressed;
 
-    if (isPressed && !s_wasTouchpadPressed[0])
+    if (isPressed)
     {
-        g_Controller.lastTouchpadInputTime = GetTickCount64();
-
-        if (ShouldShowControllerPrompts() && g_State.isAllowedToUseCursor && !g_Controller.touchpadCursorActive && g_State.pUseCursor)
-        {
-            g_Controller.touchpadCursorActive = true;
-            UseCursor(g_State.pUseCursor, true, g_State.shouldLockCursorToCenter);
-        }
-
-        INPUT input = {};
-        input.type = INPUT_MOUSE;
-        input.mi.dwFlags = MOUSEEVENTF_LEFTDOWN;
-        SendInput(1, &input, sizeof(INPUT));
-    }
-    else if (!isPressed && s_wasTouchpadPressed[0])
-    {
-        g_Controller.lastTouchpadInputTime = GetTickCount64();
-
-        INPUT input = {};
-        input.type = INPUT_MOUSE;
-        input.mi.dwFlags = MOUSEEVENTF_LEFTUP;
-        SendInput(1, &input, sizeof(INPUT));
+        ShowTouchpadCursor(true);
     }
 
-    s_wasTouchpadPressed[0] = isPressed;
-}
-
-static void ReleaseTouchpadClick()
-{
-    for (int i = 0; i < MAX_TOUCHPADS; i++)
-    {
-        if (s_wasTouchpadPressed[i])
-        {
-            INPUT input = {};
-            input.type = INPUT_MOUSE;
-            input.mi.dwFlags = MOUSEEVENTF_LEFTUP;
-            SendInput(1, &input, sizeof(INPUT));
-            s_wasTouchpadPressed[i] = false;
-        }
-    }
+    SendTouchpadInput(isPressed ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP);
 }
 
 bool IsTouchpadRecentlyUsed()
@@ -1455,117 +1446,18 @@ bool IsTouchpadRecentlyUsed()
 }
 
 // ==========================================================
-// Configuration - Mappings
-// ==========================================================
-
-// 0 is COMMAND_ID_FORWARD, it is treated as unbound like -1
-static int SanitizeCommandId(int cmd)
-{
-    if (cmd <= 0 || cmd > MAX_COMMAND_ID) return -1;
-    return cmd;
-}
-
-void ConfigureButton(int buttonIndex, int commandId, int holdCommandId, int holdTimeMs)
-{
-    if (buttonIndex >= 0 && buttonIndex < SDL_GAMEPAD_BUTTON_COUNT)
-    {
-        s_buttonCommands[buttonIndex] = SanitizeCommandId(commandId);
-        s_buttonHoldCommands[buttonIndex] = SanitizeCommandId(holdCommandId);
-        s_buttonHoldTimes[buttonIndex] = holdTimeMs;
-    }
-}
-
-void ConfigureTrigger(int triggerIndex, int commandId, int holdCommandId, int holdTimeMs)
-{
-    if (triggerIndex >= 0 && triggerIndex < 2)
-    {
-        s_triggerCommands[triggerIndex] = SanitizeCommandId(commandId);
-        s_triggerHoldCommands[triggerIndex] = SanitizeCommandId(holdCommandId);
-        s_triggerHoldTimes[triggerIndex] = holdTimeMs;
-    }
-}
-
-// ==========================================================
 // Button Names
 // ==========================================================
 
-const wchar_t* GetGamepadButtonName(int commandId, bool shortName)
+static const Binding* FindBinding(int commandId, bool isHold)
 {
-    const ButtonNameSet& names = GetButtonNameSet();
-
-    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
+    for (const Binding& binding : s_bindings)
     {
-        if (s_buttonCommands[i] == commandId && names.buttons[i].shortName != nullptr)
-        {
-            return shortName ? names.buttons[i].shortName : names.buttons[i].longName;
-        }
-    }
-
-    for (int i = 0; i < 2; i++)
-    {
-        if (s_triggerCommands[i] == commandId)
-        {
-            return shortName ? names.triggers[i].shortName : names.triggers[i].longName;
-        }
+        if (isHold ? (binding.hold == commandId && binding.holdTime > 0) : binding.tap == commandId)
+            return &binding;
     }
 
     return nullptr;
-}
-
-static ButtonPromptInfo GetGamepadButtonPromptInfo(int commandId, bool shortName)
-{
-    ButtonPromptInfo info = { nullptr, false, false, -1 };
-    const ButtonNameSet& names = GetButtonNameSet();
-
-    // Check tap commands first
-    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
-    {
-        if (s_buttonCommands[i] == commandId && names.buttons[i].shortName != nullptr)
-        {
-            info.buttonName = shortName ? names.buttons[i].shortName : names.buttons[i].longName;
-            info.isHoldAction = false;
-            info.index = i;
-            return info;
-        }
-    }
-
-    for (int i = 0; i < 2; i++)
-    {
-        if (s_triggerCommands[i] == commandId)
-        {
-            info.buttonName = shortName ? names.triggers[i].shortName : names.triggers[i].longName;
-            info.isHoldAction = false;
-            info.isTrigger = true;
-            info.index = i;
-            return info;
-        }
-    }
-
-    // Check hold commands
-    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
-    {
-        if (s_buttonHoldCommands[i] == commandId && s_buttonHoldTimes[i] > 0 && names.buttons[i].shortName != nullptr)
-        {
-            info.buttonName = shortName ? names.buttons[i].shortName : names.buttons[i].longName;
-            info.isHoldAction = true;
-            info.index = i;
-            return info;
-        }
-    }
-
-    for (int i = 0; i < 2; i++)
-    {
-        if (s_triggerHoldCommands[i] == commandId && s_triggerHoldTimes[i] > 0)
-        {
-            info.buttonName = shortName ? names.triggers[i].shortName : names.triggers[i].longName;
-            info.isHoldAction = true;
-            info.isTrigger = true;
-            info.index = i;
-            return info;
-        }
-    }
-
-    return info;
 }
 
 const wchar_t* GetGamepadButtonPrompt(int commandId, bool shortName)
@@ -1574,57 +1466,31 @@ const wchar_t* GetGamepadButtonPrompt(int commandId, bool shortName)
     static int s_promptIndex = 0;
     wchar_t* buffer = s_promptBuffers[s_promptIndex++ & 3];
 
-    ButtonPromptInfo info = GetGamepadButtonPromptInfo(commandId, shortName);
-
-    if (!info.buttonName)
+    const Binding* tapBinding = FindBinding(commandId, false);
+    const Binding* binding = tapBinding ? tapBinding : FindBinding(commandId, true);
+    if (!binding)
         return nullptr;
 
     // The glyph takes the place of the name when there is one
-    wchar_t glyph[2] = { GetGamepadButtonGlyph(info.isTrigger, info.index), L'\0' };
-    const wchar_t* buttonName = glyph[0] ? glyph : info.buttonName;
+    wchar_t glyph[2] = { GetGamepadButtonGlyph(binding->input), L'\0' };
+    const wchar_t* buttonName = glyph[0] ? glyph : GetGamepadInputName(binding->input, shortName);
 
-    if (info.isHoldAction)
-    {
-        swprintf_s(buffer, 64, L"Hold %s", buttonName);
-    }
-    else
-    {
-        wcscpy_s(buffer, 64, buttonName);
-    }
-
+    swprintf_s(buffer, 64, tapBinding ? L"%s" : L"Hold %s", buttonName);
     return buffer;
 }
 
-const wchar_t* GetGamepadInputName(bool isTrigger, int index, bool shortName)
+const wchar_t* GetGamepadInputName(int input, bool shortName)
 {
-    const ButtonNameSet& names = GetButtonNameSet();
-    const ButtonNames* entry = nullptr;
-
-    if (isTrigger)
-    {
-        if (index >= 0 && index < 2)
-            entry = &names.triggers[index];
-    }
-    else if (index >= 0 && index < SDL_GAMEPAD_BUTTON_COUNT)
-    {
-        entry = &names.buttons[index];
-    }
-
-    if (!entry || !entry->shortName)
+    const ButtonNames& names = GetButtonNameSet()[input];
+    if (!names.shortName)
         return L"";
 
-    return shortName ? entry->shortName : entry->longName;
+    return shortName ? names.shortName : names.longName;
 }
 
-wchar_t GetGamepadButtonGlyph(bool isTrigger, int index)
+wchar_t GetGamepadButtonGlyph(int input)
 {
-    if (!g_State.hasButtonGlyphs)
-        return 0;
-
-    if (isTrigger)
-        return (index >= 0 && index < 2) ? TRIGGER_GLYPH_CHAR + index : 0;
-
-    return (index >= 0 && index < SDL_GAMEPAD_BUTTON_COUNT) ? BUTTON_GLYPH_CHAR + index : 0;
+    return g_State.hasButtonGlyphs ? static_cast<wchar_t>(BUTTON_GLYPH_CHAR + input) : 0;
 }
 
 SDL_GamepadButton GetGamepadMenuButton(bool isConfirm)
@@ -1669,7 +1535,6 @@ static void OnGamepadDisconnected(SDL_JoystickID deviceId)
     {
         SDL_CloseGamepad(s_pGamepad);
         s_pGamepad = nullptr;
-        ReleaseTouchpadClick();
         ResetControllerState();
 
         // Try to connect to another available gamepad
@@ -1740,178 +1605,49 @@ static void ProcessSDLEvents()
 // Gameplay Input Handlers
 // ==========================================================
 
-static void HandleGamepadInput(bool isPressed, int commandId, ButtonState& btnState, bool& holdTriggered, int holdCommandId, int holdTime)
+static void OnButtonPressed()
 {
-    bool hasHoldAction = (holdCommandId >= 0 && holdTime > 0);
-
-    // Activate instead of Reload
-    if (!btnState.isPressed)
-    {
-        btnState.commandId = commandId;
-
-        if (commandId == 88 && (g_State.canActivate || g_State.canSwap || g_State.isOperatingTurret))
-        {
-            btnState.commandId = 87;
-        }
-    }
-
-    commandId = btnState.commandId;
-
-    if (IsInTransitionPeriod())
-    {
-        btnState.isPressed = isPressed;
-        holdTriggered = false;
-        return;
-    }
-
-    int simulatedKey = GetSimulatedKey(commandId);
-    int holdSimulatedKey = hasHoldAction ? GetSimulatedKey(holdCommandId) : 0;
-
-    // Button just pressed
-    if (isPressed && !btnState.isPressed)
-    {
-        UpdateInputMode(true);
-
-        if (g_Controller.touchpadCursorActive && g_State.pUseCursor)
-        {
-            g_Controller.touchpadCursorActive = false;
-            UseCursor(g_State.pUseCursor, false, g_State.shouldLockCursorToCenter);
-        }
-
-        btnState.pressStartTime = GetTickCount64();
-        holdTriggered = false;
-        btnState.wasHandled = true;
-
-        // If no hold action configured, execute tap action immediately
-        // If hold action exists, wait to see if it's a tap or hold
-        if (!hasHoldAction)
-        {
-            if (simulatedKey != 0)
-            {
-                PostMessage(g_State.hWnd, WM_KEYDOWN, simulatedKey, SIMULATED_KEY_FLAG);
-            }
-            else if (commandId > 0)
-            {
-                g_Controller.commandActive[commandId] = true;
-                OnCommandOn(g_State.pGameClientShell, commandId);
-            }
-        }
-    }
-    // Button held
-    else if (isPressed && btnState.isPressed)
-    {
-        if (hasHoldAction)
-        {
-            // Check if hold threshold reached
-            if (!holdTriggered)
-            {
-                ULONGLONG elapsed = GetTickCount64() - btnState.pressStartTime;
-                if (elapsed >= static_cast<ULONGLONG>(holdTime))
-                {
-                    // Hold threshold met, execute hold action
-                    holdTriggered = true;
-
-                    if (holdSimulatedKey != 0)
-                    {
-                        PostMessage(g_State.hWnd, WM_KEYDOWN, holdSimulatedKey, SIMULATED_KEY_FLAG);
-                        PostMessage(g_State.hWnd, WM_KEYUP, holdSimulatedKey, SIMULATED_KEY_FLAG);
-                    }
-                    else
-                    {
-                        g_Controller.commandActive[holdCommandId] = true;
-                        OnCommandOn(g_State.pGameClientShell, holdCommandId);
-                    }
-                }
-            }
-            // Keep hold action active while held
-            else if (holdSimulatedKey == 0)
-            {
-                g_Controller.commandActive[holdCommandId] = true;
-            }
-        }
-        else
-        {
-            // No hold action, keep tap action active
-            if (simulatedKey == 0 && commandId > 0)
-            {
-                g_Controller.commandActive[commandId] = true;
-            }
-        }
-    }
-    // Button just released
-    else if (!isPressed && btnState.isPressed)
-    {
-        if (hasHoldAction)
-        {
-            if (holdTriggered)
-            {
-                // Was holding, release hold action
-                if (holdSimulatedKey == 0)
-                {
-                    g_Controller.commandActive[holdCommandId] = false;
-                    OnCommandOff(g_State.pGameClientShell, holdCommandId);
-                }
-            }
-            else
-            {
-                // Released before hold threshold, pulse tap action for one frame
-                if (simulatedKey != 0)
-                {
-                    PostMessage(g_State.hWnd, WM_KEYDOWN, simulatedKey, SIMULATED_KEY_FLAG);
-                    PostMessage(g_State.hWnd, WM_KEYUP, simulatedKey, SIMULATED_KEY_FLAG);
-                }
-                else if (commandId > 0)
-                {
-                    // Set active for this frame, memset next frame will clear it
-                    g_Controller.commandActive[commandId] = true;
-                    OnCommandOn(g_State.pGameClientShell, commandId);
-                    OnCommandOff(g_State.pGameClientShell, commandId);
-                }
-            }
-        }
-        else
-        {
-            // No hold action configured, release tap action normally
-            if (simulatedKey != 0)
-            {
-                PostMessage(g_State.hWnd, WM_KEYUP, simulatedKey, SIMULATED_KEY_FLAG);
-            }
-            else if (commandId > 0)
-            {
-                g_Controller.commandActive[commandId] = false;
-                OnCommandOff(g_State.pGameClientShell, commandId);
-            }
-        }
-        btnState.wasHandled = false;
-        holdTriggered = false;
-    }
-
-    btnState.isPressed = isPressed;
+    ShowTouchpadCursor(false);
+    UpdateInputMode(true);
 }
 
-void ProcessGameplayInput()
+// Activate instead of Reload
+static int GetContextCommand(int commandId)
 {
-    memset(g_Controller.commandActive, 0, sizeof(g_Controller.commandActive));
+    bool canActivate = g_State.canActivate || g_State.canSwap || g_State.isOperatingTurret;
+    return (commandId == 88 && canActivate) ? 87 : commandId;
+}
 
-    for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; i++)
+static void ProcessGameplayInput(bool (&isOn)[MAX_COMMAND_ID + 1])
+{
+    const ULONGLONG now = GetTickCount64();
+
+    for (Binding& binding : s_bindings)
     {
-        int commandId = s_buttonCommands[i];
-        if (commandId > 0 || s_buttonHoldCommands[i] > 0)
+        if (binding.tap <= 0 && binding.hold <= 0)
+            continue;
+
+        bool wasPressed = binding.isPressed;
+        binding.isPressed = IsInputPressed(binding.input);
+
+        if (binding.isPressed && !wasPressed)
         {
-            bool isPressed = SDL_GetGamepadButton(s_pGamepad, static_cast<SDL_GamepadButton>(i));
-            HandleGamepadInput(isPressed, commandId, g_Controller.gameButtons[i], s_buttonHoldTriggered[i], s_buttonHoldCommands[i], s_buttonHoldTimes[i]);
+            OnButtonPressed();
+            binding.pressTime = now;
+            binding.command = GetContextCommand(binding.tap);
+            binding.isTriggered = binding.hold <= 0 || binding.holdTime <= 0;
         }
-    }
-
-    for (int i = 0; i < 2; i++)
-    {
-        int commandId = s_triggerCommands[i];
-        if (commandId > 0 || s_triggerHoldCommands[i] > 0)
+        else if (binding.isPressed && !binding.isTriggered && now - binding.pressTime >= static_cast<ULONGLONG>(binding.holdTime))
         {
-            SDL_GamepadAxis axis = (i == 0) ? SDL_GAMEPAD_AXIS_LEFT_TRIGGER : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
-            Sint16 value = SDL_GetGamepadAxis(s_pGamepad, axis);
-            bool isPressed = value > TRIGGER_THRESHOLD;
-            HandleGamepadInput(isPressed, commandId, g_Controller.triggerButtons[i], s_triggerHoldTriggered[i], s_triggerHoldCommands[i], s_triggerHoldTimes[i]);
+            binding.command = GetContextCommand(binding.hold);
+            binding.isTriggered = true;
+        }
+
+        bool isTap = wasPressed && !binding.isPressed && !binding.isTriggered;
+
+        if (binding.command > 0 && ((binding.isPressed && binding.isTriggered) || isTap))
+        {
+            isOn[binding.command] = true;
         }
     }
 }
@@ -1922,12 +1658,6 @@ void ProcessGameplayInput()
 
 static void ProcessMenuNavigation()
 {
-    if (IsInTransitionPeriod())
-    {
-        ClearMenuButtonStates();
-        return;
-    }
-
     const ULONGLONG currentTime = GetTickCount64();
 
     SDL_GamepadButton confirmButton = GetGamepadMenuButton(true);
@@ -1941,6 +1671,7 @@ static void ProcessMenuNavigation()
         { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, VK_RIGHT },
         { confirmButton,                 VK_RETURN },
         { cancelButton,                  VK_ESCAPE },
+        { SDL_GAMEPAD_BUTTON_START,      VK_ESCAPE },
     };
 
     int directionValue[4];
@@ -1948,24 +1679,26 @@ static void ProcessMenuNavigation()
 
     for (int i = 0; i < 4; i++)
     {
-        bool dpadPressed = SDL_GetGamepadButton(s_pGamepad, menuNavigation[i].button);
-        directionValue[i] = dpadPressed ? SDL_JOYSTICK_AXIS_MAX : GetStickDirectionValue(i);
+        int stickValue = IsInputPressed(INPUT_STICK_UP + i) ? GetStickDirectionValue(i) : 0;
+        directionValue[i] = IsInputPressed(menuNavigation[i].button) ? SDL_JOYSTICK_AXIS_MAX : stickValue;
 
-        if (g_Controller.menuButtons[i].isPressed && directionValue[i] > STICK_DEADZONE)
+        if (g_Controller.menuButtons[i].isPressed && directionValue[i] > 0)
+        {
             activeDirection = i;
+        }
     }
 
     if (activeDirection < 0)
     {
         for (int i = 0; i < 4; i++)
         {
-            bool isNewPush = directionValue[i] > STICK_DEADZONE && !g_Controller.menuButtons[i].wasHandled;
+            bool isNewPush = directionValue[i] > 0 && !g_Controller.menuButtons[i].wasHandled;
             if (isNewPush && (activeDirection < 0 || directionValue[i] > directionValue[activeDirection]))
                 activeDirection = i;
         }
     }
 
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < 7; i++)
     {
         auto& btnState = g_Controller.menuButtons[i];
         bool pressed = false;
@@ -1974,7 +1707,7 @@ static void ProcessMenuNavigation()
         {
             pressed = (i == activeDirection);
 
-            btnState.wasHandled = directionValue[i] > STICK_DEADZONE;
+            btnState.wasHandled = directionValue[i] > 0;
 
             // Repeat while held
             if (pressed && btnState.isPressed)
@@ -1989,29 +1722,21 @@ static void ProcessMenuNavigation()
                 }
             }
         }
-        else // Confirm/Cancel buttons
+        else // Confirm/Cancel buttons, Start only closes the pause menu
         {
-            pressed = SDL_GetGamepadButton(s_pGamepad, menuNavigation[i].button);
+            bool canUseButton = i < 6 || (g_State.isPauseMenuOpen && s_inputMode == InputMode::Menu);
+            pressed = canUseButton && IsInputPressed(menuNavigation[i].button);
         }
 
         // State change (press/release)
         if (pressed != btnState.isPressed)
         {
-            if (pressed)
-            {
-                if (g_Controller.touchpadCursorActive && g_State.pUseCursor)
-                {
-                    g_Controller.touchpadCursorActive = false;
-                    UseCursor(g_State.pUseCursor, false, g_State.shouldLockCursorToCenter);
-                }
-            }
-
             PostMessage(g_State.hWnd, pressed ? WM_KEYDOWN : WM_KEYUP, menuNavigation[i].vkey, SIMULATED_KEY_FLAG);
             btnState.isPressed = pressed;
 
             if (pressed)
             {
-                UpdateInputMode(true);
+                OnButtonPressed();
                 btnState.pressStartTime = currentTime;
                 btnState.lastRepeatTime = currentTime;
             }
@@ -2026,7 +1751,7 @@ static void ProcessMenuNavigation()
     // Shoulder buttons for CPU/GPU settings navigation
     auto HandleShoulderSetting = [](SDL_GamepadButton button, ButtonState& state, int direction)
     {
-        bool pressed = SDL_GetGamepadButton(s_pGamepad, button);
+        bool pressed = IsInputPressed(button);
         if (pressed != state.isPressed)
         {
             if (pressed && g_State.pCurrentType != 0 && g_State.maxCurrentType != -1)
@@ -2059,58 +1784,47 @@ void PollController()
     {
         if (!g_Controller.isConnected)
         {
-            g_Controller.usingControllerInput = false;
+            UpdateInputMode(false);
         }
 
         NotifyHUDConnectionChange();
     }
 
-    if (g_State.isConsoleOpen)
+    s_inputs = g_Controller.isConnected ? ReadInputs() : 0;
+
+    InputMode mode = GetInputMode();
+    if (mode != s_inputMode)
     {
-        memset(g_Controller.commandActive, 0, sizeof(g_Controller.commandActive));
-        return;
+        SetInputMode(mode);
     }
 
-    static bool s_wasPlaying = false;
-    static bool s_wasMsgBoxVisible = false;
+    s_ignoredInputs &= s_inputs;
 
-    // Gameplay -> Menu transition
-    if (s_wasPlaying && !g_State.isPlaying && g_Controller.isConnected)
+    if (g_Controller.isConnected && !g_State.isConsoleOpen)
     {
-        ReleaseAllGameButtons();
+        ProcessGyro();
     }
 
-    // Menu -> Gameplay transition
-    if ((!s_wasPlaying && g_State.isPlaying) || (s_wasMsgBoxVisible && !g_State.isMsgBoxVisible))
+    bool canUseTouchpad = mode != InputMode::None && TouchpadEnabled && s_capabilities.hasTouchpad;
+    if (canUseTouchpad)
     {
-        if (g_Controller.isConnected)
-        {
-            g_Controller.menuToGameTransitionTime = GetTickCount64();
-            ClearMenuButtonStates();
-        }
+        ProcessTouchpadMouse();
     }
 
-    s_wasPlaying = g_State.isPlaying;
-    s_wasMsgBoxVisible = g_State.isMsgBoxVisible;
+    UpdateTouchpadClick(canUseTouchpad && IsInputPressed(SDL_GAMEPAD_BUTTON_TOUCHPAD));
 
-    if (!g_Controller.isConnected)
+    bool isOn[MAX_COMMAND_ID + 1] = {};
+
+    if (mode == InputMode::Game)
     {
-        memset(g_Controller.commandActive, 0, sizeof(g_Controller.commandActive));
-        return;
+        ProcessGameplayInput(isOn);
     }
-
-    ProcessGyro();
-    ProcessTouchpadMouse();
-    ProcessTouchpadClick();
-
-    if (!g_State.isPlaying || g_State.isMsgBoxVisible)
+    else if (mode != InputMode::None)
     {
         ProcessMenuNavigation();
     }
-    else
-    {
-        ProcessGameplayInput();
-    }
+
+    UpdateCommands(isOn);
 }
 
 // ==========================================================

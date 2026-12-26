@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../Globals.cpp"
+
 void ApplyServerPatch();
 
 // Expose function pointer used by client OnEnterWorld_Hook

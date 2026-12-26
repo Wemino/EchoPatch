@@ -1,11 +1,6 @@
 ﻿#pragma once
-#define NOMINMAX
 
 #include "../Globals.cpp"
-#include "../Controller/Controller.hpp"
-#include "../Controller/ScreenJoystickHook.hpp"
-#include "../ClientFX/ClientFX.hpp"
-#include "../Server/Server.hpp"
 
 // ======================
 // Client Function Pointers
@@ -17,8 +12,6 @@ bool(__thiscall* LoadFxDll)(int, char*, char) = nullptr;
 void(__thiscall* UpdateWaveProp)(int, float) = nullptr;
 double(__thiscall* GetMaxRecentVelocityMag)(int) = nullptr;
 void(__cdecl* PolyGridFXCollisionHandlerCB)(int, int, int*, int*, float, BYTE*, int) = nullptr;
-void(__thiscall* UpdateNormalControlFlags)(int) = nullptr;
-void(__thiscall* UpdateNormalFriction)(int) = nullptr;
 double(__thiscall* GetTimerElapsedS)(int) = nullptr;
 void(__thiscall* MoveLocalSolidObject)(int*) = nullptr;
 void(__thiscall* UpdateRotation)(int) = nullptr;
@@ -28,6 +21,9 @@ void(__thiscall* UpdateSlowMo)(int*) = nullptr;
 void(__thiscall* UpdatePushers)(int) = nullptr;
 void(__thiscall* UpdateGotoNodeMovement)(int) = nullptr;
 void(__thiscall* UpdateDuck)(int) = nullptr;
+float(__thiscall* GetCameraSmoothingDistance)(int, float) = nullptr;
+void(__thiscall* DecayWeaponRecoil)(int) = nullptr;
+double(__thiscall* GetElapseTime)(int) = nullptr;
 
 // FixKeyboardInputLanguage
 void(__thiscall* LoadUserProfile)(int, bool, bool) = nullptr;
@@ -40,9 +36,6 @@ void(__thiscall* AnimationClearLock)(DWORD) = nullptr;
 void(__thiscall* UpdateWeaponModel)(DWORD*) = nullptr;
 void(__thiscall* SetAnimProp)(DWORD*, int, int) = nullptr;
 bool(__thiscall* InitAnimations)(DWORD*) = nullptr;
-void(__thiscall* NextWeapon)(DWORD*) = nullptr;
-void(__thiscall* PreviousWeapon)(DWORD*) = nullptr;
-unsigned __int8(__thiscall* GetWeaponSlot)(int, int) = nullptr;
 bool(__thiscall* CanFireWeapon)(int) = nullptr;
 int(__thiscall* ClientWeaponMgrUpdate)(int, const void*, const void*) = nullptr;
 void(__thiscall* ClientWeaponSetVisible)(int, bool, bool) = nullptr;
@@ -68,6 +61,10 @@ bool(__thiscall* RenderTargetFXBindToMaterialParam)(int) = nullptr;
 bool(__thiscall* RenderTargetFXUnbindMaterialParam)(int) = nullptr;
 bool(__thiscall* RenderTargetFXUpdateRenderTarget)(int, const float*, const float*) = nullptr;
 const char*(__thiscall* RenderTargetFXMaterialCStr)(int) = nullptr;
+
+// FixAspectRatioBlur
+void(__thiscall* HUDDamageDirScaleChanged)(int) = nullptr;
+void(__thiscall* GetCameraModifier)(int, const float*, float*, float*) = nullptr;
 
 // SSAAScale
 void(__thiscall* Camera_UpdateRenderTarget)(int) = nullptr;
@@ -95,15 +92,7 @@ void(__thiscall* HUDRender)(int, int) = nullptr;
 int(__thiscall* HUDWeaponListReset)(int) = nullptr;
 bool(__thiscall* HUDWeaponListInit)(int) = nullptr;
 bool(__thiscall* HUDGrenadeListInit)(int) = nullptr;
-int(__thiscall* ScreenDimsChanged)(int) = nullptr;
-DWORD* (__stdcall* LayoutDBGetPosition)(DWORD*, int, char*, int) = nullptr;
-float* (__stdcall* GetRectF)(DWORD*, int, char*, int) = nullptr;
-int(__thiscall* DBGetRecord)(int, int, char*) = nullptr;
-int(__thiscall* DBGetInt32)(int, int, unsigned int, int) = nullptr;
-float(__thiscall* DBGetFloat)(int, int, unsigned int, float) = nullptr;
-float* (__thiscall* DBGetVector4)(int, float*, int, unsigned int, float*) = nullptr;
-const char* (__thiscall* DBGetString)(int, int, unsigned int, int) = nullptr;
-void(__stdcall* InitAdditionalTextureData)(int, int, int*, DWORD*, DWORD*, float) = nullptr;
+void(__thiscall* ScreenDimsChanged)(int) = nullptr;
 void(__thiscall* HUDPausedInit)(int) = nullptr;
 void(__thiscall* HUDDialogueRender)(int) = nullptr;
 int(__thiscall* GUIStringRender)(int) = nullptr;
@@ -164,14 +153,12 @@ void(__thiscall* EndAim)(BYTE*) = nullptr;
 void(__thiscall* CClientWeaponFire)(DWORD*) = nullptr;
 void(__thiscall* HandleMsgPlayerDamage)(DWORD*, int*) = nullptr;
 unsigned int(__thiscall* UpdateHealth)(DWORD*, unsigned int) = nullptr;
-int(__thiscall* UpdateArmor)(DWORD*, unsigned int) = nullptr;
 void(__thiscall* CHUDMgr_StartFlicker)(DWORD*, float) = nullptr;
 bool(__cdecl* CClientWeapon_WeaponPath_OnImpactCB)(DWORD*, int) = nullptr;
-bool(__thiscall* HandleFallLand)(DWORD*, float, int) = nullptr;
+void(__thiscall* HandleFallLand)(DWORD*, float, int) = nullptr;
 void(__thiscall* CTurretFX_SetDamageState)(DWORD*) = nullptr;
 void(__thiscall* EnterSlowMo)(int, int, bool, double, bool) = nullptr;
 void(__thiscall* ExitingSlowMo)(int) = nullptr;
-void(__thiscall* CycleCtrlSetSelIndex)(int, unsigned __int8) = nullptr;
 int(__thiscall* TextureStringCreate)(int, const wchar_t*, int) = nullptr;
 int(__thiscall* TextureStringWordWrap)(int, int, int) = nullptr;
 int(__thiscall* TextureStringRecreate)(int, int, const wchar_t*, int) = nullptr;
@@ -214,6 +201,9 @@ void(__thiscall* OnEnterWorld)(int) = nullptr;
 // CustomFOV & WeaponFixes & PlayerAnimationFixes
 int(__cdecl* PlayerBodyMgrInstance)() = nullptr;
 
+// CustomFOV
+int(__cdecl* LadderMgrInstance)() = nullptr;
+
 // CustomFOV & UnifyWeaponCameraPosition
 int(__thiscall* GetCurrentClientWeapon)(int) = nullptr;
 
@@ -230,8 +220,6 @@ void(__thiscall* UpdateOnGround)(int) = nullptr;
 // SDLGamepadSupport & ConsoleEnabled & DisplayModeMenuOption
 static int(__stdcall* HookedWindowProc)(HWND, UINT, WPARAM, LPARAM) = nullptr;
 bool(__thiscall* ChangeState)(int, int, int) = nullptr;
-void(__thiscall* MsgBoxShow)(int, const wchar_t*, int, int, bool) = nullptr;
-void(__thiscall* MsgBoxHide)(int, int) = nullptr;
 
 // SDLGamepadSupport & FPSLimitMenuOption & DisplayModeMenuOption
 const wchar_t* (__stdcall* LoadGameString)(int, char*) = nullptr;

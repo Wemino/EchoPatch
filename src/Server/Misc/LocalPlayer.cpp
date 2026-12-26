@@ -1,12 +1,11 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 static DWORD pPlayerObjListBegin = 0;
 static DWORD pPlayerObjListEnd = 0;
-static DWORD pLTServerLocalPlayerAddr = 0;
 static int playerClientOffset = 0;
-static int getClientInfoFlagsOffset = 0;
 
 // ===============
 //  LocalPlayer
@@ -14,8 +13,7 @@ static int getClientInfoFlagsOffset = 0;
 
 static bool IsLocalPlayer(DWORD character)
 {
-    int ltServer = pPlayerObjListBegin ? MemoryHelper::ReadMemory<int>(pLTServerLocalPlayerAddr) : 0;
-    if (!ltServer)
+    if (!pPlayerObjListBegin)
         return false;
 
     for (DWORD* player = *(DWORD**)pPlayerObjListBegin; player != *(DWORD**)pPlayerObjListEnd; player++)
@@ -24,10 +22,9 @@ static bool IsLocalPlayer(DWORD character)
             continue;
 
         DWORD hClient = *(DWORD*)(character + playerClientOffset);
-        auto GetClientInfoFlags = *(uint32_t(__cdecl**)(DWORD))(ltServer + getClientInfoFlagsOffset);
 
         // CIF_LOCAL
-        return hClient && (GetClientInfoFlags(hClient) & 0x1);
+        return hClient && (EngineInterface::CallServerMember<uint32_t>(EngineInterface::Server_GetClientInfoFlags, hClient) & 0x1);
     }
 
     return false;
@@ -57,8 +54,6 @@ static void ApplyLocalPlayerServerPatch()
         return;
 
     playerClientOffset = MemoryHelper::ReadMemory<int>(addr_UpdateInContainerState + 0x6);
-    pLTServerLocalPlayerAddr = MemoryHelper::ReadMemory<DWORD>(addr_UpdateInContainerState + 0xC);
-    getClientInfoFlagsOffset = MemoryHelper::ReadMemory<uint8_t>(addr_UpdateInContainerState + 0x12);
     pPlayerObjListEnd = MemoryHelper::ReadMemory<DWORD>(addr_PlayerObjList + 0x8);
     pPlayerObjListBegin = MemoryHelper::ReadMemory<DWORD>(addr_PlayerObjList + 0x2);
 }

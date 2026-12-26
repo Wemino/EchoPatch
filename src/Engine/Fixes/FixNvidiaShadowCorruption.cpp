@@ -19,7 +19,7 @@ static int __fastcall DrawMeshBatch_Hook(const uint32_t* mesh, int, const uint32
     const uint32_t baseVertex = section[3];
     const uint64_t offset = static_cast<uint64_t>(baseVertex) * stride;
 
-    if (!device || firstVertex < baseVertex || offset > mesh[6] || offset % 4)
+    if (firstVertex < baseVertex || offset > mesh[6] || offset % 4)
         return DrawMeshBatch(mesh, section, primCount, numVertices);
 
     IDirect3DVertexBuffer9* vertexBuffer = reinterpret_cast<IDirect3DVertexBuffer9*>(static_cast<uintptr_t>(mesh[2]));
@@ -42,7 +42,5 @@ static void ApplyFixNvidiaShadowCorruption()
     if (!FixNvidiaShadowCorruption) return;
 
     s_disablePrimitiveRendering = reinterpret_cast<const int*>(GetAddress(Addr::DisablePrimitiveRendering));
-    if (!s_disablePrimitiveRendering) return;
-
-    HookHelper::ApplyHook((void*)GetAddress(Addr::DrawMeshBatch), &DrawMeshBatch_Hook, (LPVOID*)&DrawMeshBatch, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::DrawMeshBatch), &DrawMeshBatch_Hook, (LPVOID*)&DrawMeshBatch);
 }

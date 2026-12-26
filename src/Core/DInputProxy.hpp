@@ -34,3 +34,6 @@ extern "C"
     void Hook_DllUnregisterServer();
     void Hook_GetdfDIJoystick();
 }
+
+void LoadProxyLibrary();
+bool IsUALPresent();

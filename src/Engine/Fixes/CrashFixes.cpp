@@ -3,6 +3,7 @@
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
 #include "LAAPatcher.hpp"
+#include "KeepRendererOnFocusLoss.cpp"
 
 static constexpr int MAX_RENDERER_TRIES = 20;
 static constexpr int MIN_ATLAS_SIZE = 32;
@@ -21,6 +22,9 @@ bool(__thiscall* CreateMeshIndexBuffer)(int, int) = nullptr;
 // ===========================
 // CrashFixes
 // ===========================
+
+// Original of the hook in InitRenderHook.cpp
+extern int(__cdecl* InitRender)(int);
 
 static int WaitForRenderer(int rMode, int result)
 {
@@ -145,23 +149,6 @@ static void __cdecl D3DX_Delete_Hook(void* memory)
     D3DX_Delete(memory);
 }
 
-static void ReplaceImport(HMODULE module, void* function, void* replacement)
-{
-    uintptr_t base = reinterpret_cast<uintptr_t>(module);
-    auto ntHeaders = reinterpret_cast<IMAGE_NT_HEADERS*>(base + reinterpret_cast<IMAGE_DOS_HEADER*>(base)->e_lfanew);
-    const IMAGE_DATA_DIRECTORY& imports = ntHeaders->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IAT];
-
-    for (DWORD offset = 0; offset < imports.Size; offset += sizeof(void*))
-    {
-        uintptr_t slot = base + imports.VirtualAddress + offset;
-
-        if (MemoryHelper::ReadMemory<void*>(slot) == function)
-        {
-            MemoryHelper::WriteMemory<void*>(slot, replacement);
-        }
-    }
-}
-
 static bool __cdecl ReadMeshBuffers_Handler(int mesh, int* stream)
 {
     int vertexSize = *(int*)(mesh + 0x18);
@@ -255,8 +242,8 @@ static void ApplyShaderMemoryFix()
     effectHeap = HeapCreate(0, 0, EFFECT_HEAP_SIZE);
     if (!effectHeap || reinterpret_cast<uintptr_t>(effectHeap) + EFFECT_HEAP_SIZE > 0x80000000) return;
 
-    ReplaceImport(d3dx, D3DX_Delete, &D3DX_Delete_Hook);
-    ReplaceImport(d3dx, D3DX_New, &D3DX_New_Hook);
+    MemoryHelper::ReplaceImport(d3dx, "??3@YAXPAX@Z", &D3DX_Delete_Hook);
+    MemoryHelper::ReplaceImport(d3dx, "??2@YAPAXI@Z", &D3DX_New_Hook);
 }
 
 static void ApplyCrashFixes()

@@ -3,6 +3,9 @@
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
 #include "../../Controller/Controller.hpp"
+#include "../Client.cpp"
+#include "../Menu/ScreenHelper.cpp"
+#include "../Menu/MenuStrings.cpp"
 #include <wincodec.h>
 #include "../../Textures/controller_glyphs_png.hpp"
 
@@ -204,7 +207,7 @@ static bool HasPromptChars(const wchar_t* text)
 {
 	for (; text && *text; text++)
 	{
-		if (*text >= COMMAND_PROMPT_CHAR && *text < TRIGGER_GLYPH_CHAR + 2)
+		if (*text >= COMMAND_PROMPT_CHAR && *text <= LAST_GLYPH_CHAR)
 			return true;
 	}
 
@@ -213,7 +216,7 @@ static bool HasPromptChars(const wchar_t* text)
 
 static void AppendResolvedChar(GlyphString& glyphString, wchar_t c)
 {
-	if (c < BUTTON_GLYPH_CHAR || c >= TRIGGER_GLYPH_CHAR + 2)
+	if (c < BUTTON_GLYPH_CHAR || c > LAST_GLYPH_CHAR)
 	{
 		glyphString.resolvedText += c;
 		return;
@@ -228,8 +231,61 @@ static void AppendResolvedChar(GlyphString& glyphString, wchar_t c)
 	}
 
 	// The name of the button when there is no glyph
-	bool isTrigger = c >= TRIGGER_GLYPH_CHAR;
-	glyphString.resolvedText += GetGamepadInputName(isTrigger, c - (isTrigger ? TRIGGER_GLYPH_CHAR : BUTTON_GLYPH_CHAR), true);
+	glyphString.resolvedText += GetGamepadInputName(c - BUTTON_GLYPH_CHAR, true);
+}
+
+static int userProfile = 0;
+
+static const wchar_t* GetControllerTriggerName(int thisPtr, int commandId)
+{
+	// Left Thumbstick movement
+	switch (commandId)
+	{
+		case 0: return L"Left Thumbstick Up";
+		case 1: return L"Left Thumbstick Down";
+	}
+
+	// Reload key alias
+	if (commandId == 87) commandId = 88;
+
+	// HUDWeapon
+	bool shortName = false;
+	if (commandId >= 30 && commandId <= 39) 
+	{ 
+		commandId = 77; 
+		shortName = true; 
+	}
+	// HUDGrenadeList
+	else if (commandId >= 40 && commandId <= 45) 
+	{ 
+		commandId = 73; 
+		shortName = true; 
+	}
+
+	const wchar_t* name = GetGamepadButtonPrompt(commandId, shortName);
+	if (name)
+		return name;
+
+	return GetTriggerNameFromCommandID(thisPtr, commandId);
+}
+
+static const wchar_t* __fastcall GetTriggerNameFromCommandID_Hook(int thisPtr, int, int commandId)
+{
+	if (g_State.isLoadingDefault)
+		return GetTriggerNameFromCommandID(thisPtr, commandId);
+
+	const wchar_t* name = ShouldShowControllerPrompts() ? GetControllerTriggerName(thisPtr, commandId) : GetTriggerNameFromCommandID(thisPtr, commandId);
+	if (!g_State.hasButtonGlyphs || name[0] == L'\0' || commandId < 0 || commandId > MAX_COMMAND_ID)
+		return name;
+
+	static wchar_t s_promptChars[4][2];
+	static int s_promptIndex = 0;
+	wchar_t* prompt = s_promptChars[s_promptIndex++ & 3];
+
+	userProfile = thisPtr;
+	prompt[0] = COMMAND_PROMPT_CHAR + commandId;
+	prompt[1] = L'\0';
+	return prompt;
 }
 
 // The text with the keys or the buttons of its commands and strings, for the input in use
@@ -564,13 +620,19 @@ static float UpdateMenuPrompts(int screen)
 {
 	isMenuPromptsVisible = false;
 
-	if (!ShouldShowControllerPrompts() || g_State.isMsgBoxVisible)
+	// Decoding takes several frames, the glyphs must be ready before the first prompt in the game
+	if (IsControllerConnected())
+	{
+		GetGlyphTexture();
+	}
+
+	if (!ShouldShowControllerPrompts() || *g_State.pIsMsgBoxVisible)
 		return (float)g_State.currentWidth;
 
 	SDL_GamepadButton backButton = GetGamepadMenuButton(false);
 	SDL_GamepadButton selectButton = GetGamepadMenuButton(true);
-	wchar_t backGlyph = GetGamepadButtonGlyph(false, backButton);
-	wchar_t selectGlyph = GetGamepadButtonGlyph(false, selectButton);
+	wchar_t backGlyph = GetGamepadButtonGlyph(backButton);
+	wchar_t selectGlyph = GetGamepadButtonGlyph(selectButton);
 	int textureString = MemoryHelper::ReadMemory<int>(g_State.textureStringAddr);
 	int drawPrim = MemoryHelper::ReadMemory<int>(g_State.drawPrimAddr);
 	if (!backGlyph || !selectGlyph || !textureString || !drawPrim || GetGlyphCell(backButton) < 0 || GetGlyphCell(selectButton) < 0)
@@ -583,8 +645,8 @@ static float UpdateMenuPrompts(int screen)
 
 	if (g_State.maxCurrentType > 0)
 	{
-		text += GetGamepadButtonGlyph(false, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
-		text += GetGamepadButtonGlyph(false, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
+		text += GetGamepadButtonGlyph(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER);
+		text += GetGamepadButtonGlyph(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
 		text += L' ';
 		text += LoadMenuPromptString("IDS_CATEGORY", L"Category");
 		text += L"    ";

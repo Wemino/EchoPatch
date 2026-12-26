@@ -1,14 +1,45 @@
 ﻿#pragma once
 
 #include "../Globals.cpp"
-#include "../Controller/Controller.hpp"
-#include "../Controller/ScreenJoystickHook.hpp"
-#include "Graphics/ScreenDisplayHook.hpp"
-#include "ScreenEchoPatchHook.hpp"
-#include "../ClientFX/ClientFX.hpp"
-#include "../Server/Server.hpp"
-
-static float overrideSensitivity = 0.25f;
+#include "Client.cpp"
+#include "Console/ConsoleEnabled.cpp"
+#include "Console/DebugTools.cpp"
+#include "Controller/ButtonGlyphs.cpp"
+#include "Controller/HideMouseCursor.cpp"
+#include "Controller/RumbleEnabled.cpp"
+#include "Controller/SDLGamepadSupport.cpp"
+#include "Display/AutoResolution.cpp"
+#include "Display/CustomFOV.cpp"
+#include "Display/HUDScaling.cpp"
+#include "Display/UnifyWeaponCameraPosition.cpp"
+#include "Extra/DisableHipFireAccuracyPenalty.cpp"
+#include "Extra/EnableCustomMaxWeaponCapacity.cpp"
+#include "Extra/MissionStatistics.cpp"
+#include "Fixes/CrashFixes.cpp"
+#include "Fixes/FixAspectRatioBlur.cpp"
+#include "Fixes/FixCameraPitchSnap.cpp"
+#include "Fixes/FixKeyboardInputLanguage.cpp"
+#include "Fixes/FixWaterReflections.cpp"
+#include "Fixes/FixYear2038.cpp"
+#include "Fixes/HighFPSFixes.cpp"
+#include "Fixes/PlayerAnimationFixes.cpp"
+#include "Fixes/SoundFixes.cpp"
+#include "Fixes/WeaponFixes.cpp"
+#include "Graphics/EnablePersistentWorldState.cpp"
+#include "Graphics/HighResolutionReflections.cpp"
+#include "Graphics/SavePersistentWorldState.cpp"
+#include "Graphics/SSAAScale.cpp"
+#include "Menu/DisplayMenu.cpp"
+#include "Menu/MenuPages.cpp"
+#include "Menu/MenuStrings.cpp"
+#include "Misc/ClientFXHook.cpp"
+#include "Misc/EnterWorldHook.cpp"
+#include "Misc/OnGroundHook.cpp"
+#include "Misc/ScreenDimsHook.cpp"
+#include "Misc/SliderHook.cpp"
+#include "Misc/WindowProcHook.cpp"
+#include "../Engine/Console/ConsoleMgr.cpp"
+#include "../Engine/Display/CustomFOV.cpp"
 
 static void ApplyHighFPSFixesClientPatch()
 {
@@ -18,9 +49,7 @@ static void ApplyHighFPSFixesClientPatch()
     DWORD addr_HeightOffset = ScanModuleSignature(g_State.GameClient, "D9 E1 D9 54 24 1C D8 1D ?? ?? ?? ?? DF E0 F6 C4 41 0F 85", "HeightOffset");
     DWORD addr_UpdateWaveProp = ScanModuleSignature(g_State.GameClient, "D9 44 24 04 83 EC ?? D8 1D", "UpdateWaveProp");
     DWORD addr_UpdateNormalFriction = ScanModuleSignature(g_State.GameClient, "83 EC 3C 56 8B F1 8B 46 28 F6 C4 08 C7 44 24 34", "UpdateNormalFriction");
-    DWORD addr_GetTimerElapsedS = ScanModuleSignature(g_State.GameClient, "04 51 8B C8 FF 52 3C 85 C0 5E", "GetTimerElapsedS");
     DWORD addr_GetMaxRecentVelocityMag = ScanModuleSignature(g_State.GameClient, "F6 C4 41 75 2F 8D 8E 34 04 00 00 E8", "GetMaxRecentVelocityMag");
-    DWORD addr_UpdateNormalControlFlags = ScanModuleSignature(g_State.GameClient, "55 8B EC 83 E4 F8 83 EC 18 53 55 56 57 8B F1 E8", "UpdateNormalControlFlags");
     DWORD addr_PolyGridFXCollisionHandlerCB = ScanModuleSignature(g_State.GameClient, "83 EC 54 53 33 DB 3B CB ?? 74 05", "PolyGridFXCollisionHandlerCB");
 	DWORD addr_HandleMsgSlowMo = ScanModuleSignature(g_State.GameClient, "55 8B EC 83 E4 F8 81 EC 34 01 00 00 53 56 8B 75 08", "HandleMsgSlowMo");
 	DWORD addr_MoveLocalSolidObject = ScanModuleSignature(g_State.GameClient, "81 EC A4 00 00 00 57 8B F9 8B 8F D8 03 00 00 E8", "MoveLocalSolidObject");
@@ -34,16 +63,17 @@ static void ApplyHighFPSFixesClientPatch()
 	DWORD addr_UpdateDuck = ScanModuleSignature(g_State.GameClient, "51 A1 ?? ?? ?? ?? 53 56 8B F1 8B 48 14 8A 41 30 33 DB 3A C3 0F 85", "UpdateDuck");
 	DWORD addr_CameraSmoothingStart = ScanModuleSignature(g_State.GameClient, "D8 4C 24 0C D8 5C 24 18 DF E0 F6 C4 41 7A", "CameraSmoothingStart");
 	DWORD addr_NodeTrackerMinAngle = ScanModuleSignature(g_State.GameClient, "D9 04 24 D8 1D ?? ?? ?? ?? DF E0 F6 C4 05 7A 0E 8B 01 89 02 8B 49 04 89 4A 04 8B C2 59 C3", "NodeTrackerMinAngle");
+	DWORD addr_DecayWeaponRecoil = ScanModuleSignature(g_State.GameClient, "83 EC 18 57 8B F9 D9 87 84 00 00 00 D8 1D ?? ?? ?? ?? DF E0 F6 C4 41 0F 8B ?? ?? ?? ?? 8D 8F 20 02 00 00 E8 ?? ?? ?? ?? D9 54 24 18 D8 1D", "DecayWeaponRecoil");
 	DWORD addr_ScatterFXTicks = ScanModuleSignature(g_State.GameClient, "8B C8 E8 ?? ?? ?? ?? D8 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 01 86 ?? ?? 00 00", "ScatterFXTicks");
 	DWORD addr_SnowFXTicks = ScanModuleSignature(g_State.GameClient, "D9 44 24 04 D8 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 96 ?? ?? 00 00 03 D0 8B CE 89 96", "SnowFXTicks");
-    addr_GetMaxRecentVelocityMag = MemoryHelper::ResolveRelativeAddress(addr_GetMaxRecentVelocityMag, 0xC);
+	DWORD addr_ScatterFXTime = ScanModuleSignature(g_State.GameClient, "85 C9 7D 06 DC 05 ?? ?? ?? ?? DC 0D ?? ?? ?? ?? D8 48", "ScatterFXTime");
+	DWORD addr_SnowFXTime = ScanModuleSignature(g_State.GameClient, "85 C0 7D 06 DC 05 ?? ?? ?? ?? DC 0D ?? ?? ?? ?? DD 5C 24", "SnowFXTime");
+	DWORD addr_MouseSmoothing = ScanModuleSignature(g_State.GameClient, "FF 90 ?? 01 00 00 D8 25 ?? ?? ?? ?? D8 0D ?? ?? ?? ?? D8 15 ?? ?? ?? ?? DF E0 F6 C4 05 7A 0A DD D8 D9 05", "MouseSmoothing");
 
     if (addr_SurfaceJumpImpulse == 0 ||
         addr_HeightOffset == 0 ||
         addr_GetMaxRecentVelocityMag == 0 ||
-        addr_UpdateNormalControlFlags == 0 ||
         addr_UpdateNormalFriction == 0 ||
-        addr_GetTimerElapsedS == 0 ||
         addr_UpdateWaveProp == 0 ||
 		addr_PolyGridFXCollisionHandlerCB == 0 ||
 		addr_HandleMsgSlowMo == 0 ||
@@ -58,8 +88,12 @@ static void ApplyHighFPSFixesClientPatch()
 		addr_UpdateDuck == 0 ||
 		addr_CameraSmoothingStart == 0 ||
 		addr_NodeTrackerMinAngle == 0 ||
+		addr_DecayWeaponRecoil == 0 ||
 		addr_ScatterFXTicks == 0 ||
-		addr_SnowFXTicks == 0) {
+		addr_SnowFXTicks == 0 ||
+		addr_ScatterFXTime == 0 ||
+		addr_SnowFXTime == 0 ||
+		addr_MouseSmoothing == 0) {
         return;
     }
 
@@ -68,12 +102,13 @@ static void ApplyHighFPSFixesClientPatch()
     TimerIsTimedOut = reinterpret_cast<decltype(TimerIsTimedOut)>(MemoryHelper::ResolveRelativeAddress(addr_TimerIsTimedOut, 0x9));
 
     MemoryHelper::MakeNOP(addr_SurfaceJumpImpulse, 0x10);
-	MemoryHelper::WriteMemory<uint16_t>(addr_HeightOffset + 0x11, 0xE990);
-    HookHelper::ApplyHook((void*)addr_GetMaxRecentVelocityMag, &GetMaxRecentVelocityMag_Hook, (LPVOID*)&GetMaxRecentVelocityMag);
-    HookHelper::ApplyHook((void*)addr_UpdateNormalControlFlags, &UpdateNormalControlFlags_Hook, (LPVOID*)&UpdateNormalControlFlags);
+	MemoryHelper::WriteMemory<float*>(addr_HeightOffset + 0xD5, &stairsBrakeRange);
+	MemoryHelper::WriteMemory<float*>(addr_HeightOffset + 0xDD, &stairsBrakeRange);
+    GetMaxRecentVelocityMag = reinterpret_cast<decltype(GetMaxRecentVelocityMag)>(MemoryHelper::ResolveRelativeAddress(addr_GetMaxRecentVelocityMag, 0xC));
+    MemoryHelper::MakeCALL(addr_GetMaxRecentVelocityMag + 0xB, reinterpret_cast<uintptr_t>(&GetMaxRecentVelocityMag_Hook));
     HookHelper::ApplyHook((void*)addr_UpdateWaveProp, &UpdateWaveProp_Hook, (LPVOID*)&UpdateWaveProp);
-    HookHelper::ApplyHook((void*)addr_UpdateNormalFriction, &UpdateNormalFriction_Hook, (LPVOID*)&UpdateNormalFriction);
-    HookHelper::ApplyHook((void*)(addr_GetTimerElapsedS - 0x20), &GetTimerElapsedS_Hook, (LPVOID*)&GetTimerElapsedS);
+    GetTimerElapsedS = reinterpret_cast<decltype(GetTimerElapsedS)>(MemoryHelper::ResolveRelativeAddress(addr_UpdateNormalFriction, 0x17A));
+    MemoryHelper::MakeCALL(addr_UpdateNormalFriction + 0x179, reinterpret_cast<uintptr_t>(&GetFrictionElapsedS_Hook));
     HookHelper::ApplyHook((void*)(addr_PolyGridFXCollisionHandlerCB - 0x6), &PolyGridFXCollisionHandlerCB_Hook, (LPVOID*)&PolyGridFXCollisionHandlerCB);
 	HookHelper::ApplyHook((void*)addr_UpdateRotation, &UpdateRotation_Hook, (LPVOID*)&UpdateRotation);
 	HookHelper::ApplyHook((void*)(addr_MoveLocalSolidObject), &MoveLocalSolidObject_Hook, (LPVOID*)&MoveLocalSolidObject);
@@ -86,32 +121,41 @@ static void ApplyHighFPSFixesClientPatch()
     MemoryHelper::MakeNOP(addr_TurningPerturbRate + 0xB, 3);
 	MemoryHelper::MakeCALL(addr_MovementEncodingFrameTime, reinterpret_cast<uintptr_t>(&MovementEncodingFrameTime_Hook));
 	MemoryHelper::MakeNOP(addr_MovementEncodingFrameTime + 0x5, 1);
-	MemoryHelper::WriteMemory<uint8_t>(addr_CameraSmoothingStart + 0xC, 0x01);
+	GetCameraSmoothingDistance = reinterpret_cast<decltype(GetCameraSmoothingDistance)>(MemoryHelper::ResolveRelativeAddress(addr_CameraSmoothingStart, -0x4));
+	MemoryHelper::MakeCALL(addr_CameraSmoothingStart - 0x5, reinterpret_cast<uintptr_t>(&GetCameraSmoothingDistance_Hook));
+	MemoryHelper::WriteMemory<uint16_t>(addr_CameraSmoothingStart - 0x86, 0x05D9); // fld dword ptr
+	MemoryHelper::WriteMemory<float*>(addr_CameraSmoothingStart - 0x84, &cameraSmoothingFrameTime);
+	GetElapseTime = reinterpret_cast<decltype(GetElapseTime)>(MemoryHelper::ResolveRelativeAddress(addr_DecayWeaponRecoil, 0x24));
+	MemoryHelper::WriteMemory<float*>(addr_DecayWeaponRecoil + 0x2E, &recoilDecayStart);
+	HookHelper::ApplyHook((void*)addr_DecayWeaponRecoil, &DecayWeaponRecoil_Hook, (LPVOID*)&DecayWeaponRecoil);
 	g_State.isClientSlowMoTracked = true;
 
-	MemoryHelper::MakeCALL(addr_ScatterFXTicks + 0x7, reinterpret_cast<uintptr_t>(&EffectElapsedTicks_Hook));
-	MemoryHelper::MakeNOP(addr_ScatterFXTicks + 0xC, 6);
-	MemoryHelper::MakeCALL(addr_SnowFXTicks + 0x4, reinterpret_cast<uintptr_t>(&EffectElapsedTicks_Hook));
-	MemoryHelper::MakeNOP(addr_SnowFXTicks + 0x9, 6);
+	// 'CScatterFX' and 'CSnowFX' count their time in whole ticks, 0.0001 s -> 0.00001 s
+	MemoryHelper::WriteMemory<float*>(addr_ScatterFXTicks + 0x9, &effectTicksPerSecond);
+	MemoryHelper::WriteMemory<float*>(addr_SnowFXTicks + 0x6, &effectTicksPerSecond);
+	MemoryHelper::WriteMemory<double*>(addr_ScatterFXTime + 0xC, &effectTickLength);
+	MemoryHelper::WriteMemory<double*>(addr_SnowFXTime + 0xC, &effectTickLength);
+
+	// Less smoothing in a long frame counts a part of the movement twice, 12.5 -> 0.0
+	MemoryHelper::WriteMemory<uint32_t>(addr_MouseSmoothing + 0xE, MemoryHelper::ReadMemory<uint32_t>(addr_MouseSmoothing + 0x14));
 
 	MemoryHelper::WriteMemory<DWORD>(addr_NodeTrackerMinAngle + 0x5, (DWORD)&NODE_TRACKER_MIN_ANGLE);
 }
 
 static void ApplyMouseAimMultiplierClientPatch()
 {
-    if (MouseAimMultiplier == 1.0f) return;
+    if (MouseAimMultiplier == 1.0f && !EchoPatchMenu) return;
 
     DWORD addr_MouseAimMultiplier = ScanModuleSignature(g_State.GameClient, "89 4C 24 14 DB 44 24 14 8D 44 24 20 6A 01 50 D8 0D", "MouseAimMultiplier");
 
     if (addr_MouseAimMultiplier != 0)
     {
-        // Write the updated multiplier
-        overrideSensitivity = overrideSensitivity * MouseAimMultiplier;
-        MemoryHelper::WriteMemory<uint32_t>(addr_MouseAimMultiplier + 0x11, reinterpret_cast<uintptr_t>(&overrideSensitivity));
+        MenuOptions::ApplyMouseAimMultiplier();
+        MemoryHelper::WriteMemory<uint32_t>(addr_MouseAimMultiplier + 0x11, reinterpret_cast<uintptr_t>(&MenuOptions::s_mouseAimSensitivity));
     }
 }
 
-static void ApplyXPWidescreenClientPatch()
+static void ApplyDisableXPWidescreenFilteringClientPatch()
 {
     if (DisableXPWidescreenFiltering && g_State.CurrentFEARGame == FEARXP)
     {
@@ -132,34 +176,23 @@ static void ApplySkipSplashScreenClientPatch()
     }
 }
 
-static void ApplyDisableLetterboxClientPatch()
-{
-    if (!DisableLetterbox && !EchoPatchMenu) return;
-
-    g_State.letterboxAddr = ScanModuleSignature(g_State.GameClient, "83 EC 54 53 55 56 57 8B", "DisableLetterbox");
-
-    if (g_State.letterboxAddr != 0 && DisableLetterbox)
-    {
-        MemoryHelper::WriteMemory<uint8_t>(g_State.letterboxAddr, 0xC3);
-    }
-}
-
-static void ApplyPersistentWorldClientPatch()
+static void ApplyEnablePersistentWorldStateClientPatch()
 {
     if (!EnablePersistentWorldState) return;
 
-    DWORD addr_ShellCasing = ScanModuleSignature(g_State.GameClient, "D9 86 88 00 00 00 D8 64 24", "ShellCasing");
     DWORD addr_DecalSaving = ScanModuleSignature(g_State.GameClient, "FF 52 0C ?? 8D ?? ?? ?? 00 00 E8 ?? ?? ?? FF 8B", "DecalSaving");
     DWORD addr_Decal = ScanModuleSignature(g_State.GameClient, "DF E0 F6 C4 01 75 34 DD 44 24", "Decal");
+    DWORD addr_DecalLimit = ScanModuleSignature(g_State.GameClient, "DF E0 F6 C4 01 75 31 8B 47 18", "DecalLimit");
     DWORD addr_FX = ScanModuleSignature(g_State.GameClient, "8B CE FF ?? 04 84 C0 75 ?? 8B ?? 8B CE FF ?? 08 56 E8", "CreateFX", 1);
     DWORD addr_Shatter = ScanModuleSignature(g_State.GameClient, "8B C8 E8 ?? ?? ?? 00 D9 5C 24 ?? D9", "Shatter");
     DWORD addr_SFXMgrInit = ScanModuleSignature(g_State.GameClient, "E8 ?? ?? ?? ?? D8 05 ?? ?? ?? ?? E8 ?? ?? ?? ?? EB ?? 0F B6 C3 8B 04 85", "SFXMgrInit");
     DWORD addr_ShellCasingSFX = ScanModuleSignature(g_State.GameClient, "8B 0D ?? ?? ?? ?? 53 53 8D 44 24 ?? 50 6A ?? 81 C1 ?? ?? 00 00 E8", "ShellCasingSFX");
+    DWORD addr_SimulationFXMgr = ScanModuleSignature(g_State.GameClient, "8B 0D ?? ?? ?? ?? 6A 00 6A 01 8D 44 24 34 50 6A 00 81 C1 ?? ?? 00 00 E8 ?? ?? ?? ?? 81 C4 F0 00 00 00 C3", "SimulationFXMgr", -1, g_State.CurrentFEARGame != FEARMP);
     addr_Shatter = MemoryHelper::ResolveRelativeAddress(addr_Shatter, 0x3);
 
-    if (addr_ShellCasing == 0 ||
-        addr_DecalSaving == 0 ||
+    if (addr_DecalSaving == 0 ||
         addr_Decal == 0 ||
+        addr_DecalLimit == 0 ||
         addr_FX == 0 ||
         addr_Shatter == 0 ||
         addr_SFXMgrInit == 0 ||
@@ -170,11 +203,18 @@ static void ApplyPersistentWorldClientPatch()
     DWORD addr_DecalMgrSave = MemoryHelper::ResolveRelativeAddress(addr_DecalSaving, 0x18);
     ModelDecalMgrCleanDecalList = reinterpret_cast<decltype(ModelDecalMgrCleanDecalList)>(MemoryHelper::ResolveRelativeAddress(addr_DecalMgrSave, 0x95));
 
-    MemoryHelper::MakeNOP(addr_ShellCasing + 0x6, 4);
     MemoryHelper::WriteMemory<uint8_t>(addr_Decal + 0x5, 0xEB);
+    MemoryHelper::WriteMemory<uint8_t>(addr_DecalLimit + 0x5, 0xEB);
     HookHelper::ApplyHook((void*)addr_DecalMgrSave, &ModelDecalMgrSave_Hook, (LPVOID*)&ModelDecalMgrSave);
     HookHelper::ApplyHook((void*)addr_Shatter, &GetShatterLifetime_Hook, (LPVOID*)&GetShatterLifetime);
     HookHelper::ApplyHook((void*)addr_FX, &CreateFX_Hook, (LPVOID*)&CreateFX);
+
+    // Not found in FEARMP, the persistent effects have no limit there
+    if (addr_SimulationFXMgr != 0)
+    {
+        pGameClientShellAddr = MemoryHelper::ReadMemory<DWORD>(addr_SimulationFXMgr + 0x2);
+        simulationFXMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_SimulationFXMgr + 0x13);
+    }
 
     // Shell casings and bullet holes limits, used when the lists are created
     shellCasingSFXId = MemoryHelper::ReadMemory<uint8_t>(addr_ShellCasingSFX + 0xE);
@@ -212,8 +252,6 @@ static void ApplySavePersistentWorldStateClientPatch()
     DWORD addr_DecalMgrAddDecal = MemoryHelper::ResolveRelativeAddress(addr_ModelDecalMgrUpdate, 0x25);
     DWORD addr_CreateShatterEffect = MemoryHelper::ResolveRelativeAddress(addr_ShatterWorldModel, 0x8);
 
-    pGameClientShellAddr = MemoryHelper::ReadMemory<DWORD>(addr_SimulationFXMgr + 0x2);
-    simulationFXMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_SimulationFXMgr + 0x13);
     sfxMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_ShellCasingSFX + 0x11);
     modelDecalMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_BuildClientSaveMsg + 0x11);
     shatterEffectMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_ShatterWorldModel + 0x3);
@@ -234,35 +272,25 @@ static void ApplySavePersistentWorldStateClientPatch()
 
 static void ApplyInfiniteFlashlightClientPatch()
 {
-    if (!InfiniteFlashlight) return;
+    if (!InfiniteFlashlight && !EchoPatchMenu) return;
 
-    DWORD addr_Update = ScanModuleSignature(g_State.GameClient, "8B 51 10 8A 42 18 84 C0 8A 86 04 01 00 00", "InfiniteFlashlight_Update");
-    DWORD addr_UpdateBar = ScanModuleSignature(g_State.GameClient, "A1 ?? ?? ?? ?? 85 C0 56 8B F1 74 71 D9 86 1C 04 00 00", "InfiniteFlashlight_UpdateBar");
-    DWORD addr_UpdateLayout = ScanModuleSignature(g_State.GameClient, "68 ?? ?? ?? ?? 6A 00 68 ?? ?? ?? ?? 50 FF 57 58 8B 0D ?? ?? ?? ?? 50 FF 97 84 00 00 00 8B 0D ?? ?? ?? ?? 8B 11 50 8D 44 24 10 50 FF 52 04 8B 4C 24 0C 8D BE C4 01 00 00", "InfiniteFlashlight_UpdateLayout");
-    DWORD addr_Battery = ScanModuleSignature(g_State.GameClient, "D8 4C 24 04 DC AE 88 03 00 00 DD 96 88 03 00 00", "InfiniteFlashlight_Battery");
+    g_State.flashlightBarAddr = ScanModuleSignature(g_State.GameClient, "56 8B F1 8A 86 24 04 00 00 84 C0 74", "InfiniteFlashlight");
 
-    if (addr_Update == 0 ||
-        addr_UpdateBar == 0 ||
-        addr_UpdateLayout == 0 ||
-        addr_Battery == 0) {
-        return;
+    if (g_State.flashlightBarAddr != 0 && InfiniteFlashlight)
+    {
+        MemoryHelper::WriteMemory<uint8_t>(g_State.flashlightBarAddr, 0xC3);
     }
-
-    MemoryHelper::WriteMemory<uint8_t>(addr_Update - 0x31, 0xC3);
-    MemoryHelper::WriteMemory<uint8_t>(addr_UpdateLayout - 0x36, 0xC3);
-    MemoryHelper::WriteMemory<uint8_t>(addr_UpdateBar, 0xC3);
-    MemoryHelper::MakeNOP(addr_Battery + 0xA, 6);
 }
 
-static void ApplyControllerClientPatch()
+static void ApplySDLGamepadSupportClientPatch()
 {
     if (!SDLGamepadSupport) return;
 
     DWORD addr_pGameClientShell = ScanModuleSignature(g_State.GameClient, "C1 F8 02 C1 E0 05 2B C2 8B CB BA 01 00 00 00 D3 E2 8B CD 03 C3 50 85 11", "pGameClientShell");
     if (addr_pGameClientShell == 0) return;
 
-    DWORD addr_OnCommandOn = addr_pGameClientShell + MemoryHelper::ReadMemory<int>(addr_pGameClientShell + 0x21) + 0x25;
-    DWORD addr_OnCommandOff = addr_pGameClientShell + MemoryHelper::ReadMemory<int>(addr_pGameClientShell + 0x28) + 0x2C;
+    DWORD addr_OnCommandOn = MemoryHelper::ResolveRelativeAddress(addr_pGameClientShell, 0x21);
+    DWORD addr_OnCommandOff = MemoryHelper::ResolveRelativeAddress(addr_pGameClientShell, 0x28);
     DWORD addr_GetExtremalCommandValue = ScanModuleSignature(g_State.GameClient, "83 EC 08 56 57 8B F9 8B 77 04 3B 77 08 C7 44 24 08 00 00 00 00", "GetExtremalCommandValue");
     DWORD addr_IsCommandOn = ScanModuleSignature(g_State.GameClient, "8B D1 8A 42 4C 84 C0 56 74 58", "IsCommandOn");
     DWORD addr_HUDActivateObjectSetObject = ScanModuleSignature(g_State.GameClient, "8B 86 D4 02 00 00 3B C3 8D BE C8 02 00 00 74 0F", "HUDActivateObjectSetObject", 1);
@@ -273,13 +301,10 @@ static void ApplyControllerClientPatch()
     DWORD addr_SetCurrentType = ScanModuleSignature(g_State.GameClient, "53 8B 5C 24 08 85 DB 56 57 8B F1 7C 1C 8B BE E4", "SetCurrentType");
     DWORD addr_HUDSwapUpdateTriggerName = ScanModuleSignature(g_State.GameClient, "8B 0D ?? ?? ?? ?? 6A 57 E8 ?? ?? ?? ?? 50 B9", "HUDSwapUpdateTriggerName");
     DWORD addr_GetZoomMag = ScanModuleSignature(g_State.GameClient, "C7 44 24 30 00 00 00 00 8B 4D 28 57 E8", "GetZoomMag");
-	DWORD addr_CycleCtrlSetSelIndex = ScanModuleSignature(g_State.GameClient, "53 8A 5C 24 08 80 FB FE 77 26 8B 91 E4 00 00 00", "CycleCtrlSetSelIndex");
     DWORD addr_PerformanceScreenId = ScanModuleSignature(g_State.GameClient, "8B C8 E8 ?? ?? ?? ?? 8B 4E 0C 8B 01 6A ?? FF 50 6C 85 C0 74 0A 8B 10 8B C8 FF 92 88 00 00 00 8B 4E 0C 8B 01 6A", "PerformanceScreenId");
     addr_GetZoomMag = MemoryHelper::ResolveRelativeAddress(addr_GetZoomMag, 0xD);
 
-    if (addr_OnCommandOn == 0 ||
-        addr_OnCommandOff == 0 ||
-        addr_GetExtremalCommandValue == 0 ||
+    if (addr_GetExtremalCommandValue == 0 ||
         addr_IsCommandOn == 0 ||
         addr_HUDActivateObjectSetObject == 0 ||
         addr_HUDSwapUpdate == 0 ||
@@ -289,7 +314,6 @@ static void ApplyControllerClientPatch()
         addr_SetCurrentType == 0 ||
         addr_HUDSwapUpdateTriggerName == 0 ||
         addr_GetZoomMag == 0 ||
-		addr_CycleCtrlSetSelIndex == 0 ||
         addr_PerformanceScreenId == 0) {
         return;
     }
@@ -305,7 +329,6 @@ static void ApplyControllerClientPatch()
     HookHelper::ApplyHook((void*)addr_SwitchToScreen, &SwitchToScreen_Hook, (LPVOID*)&SwitchToScreen);
     HookHelper::ApplyHook((void*)addr_SetCurrentType, &SetCurrentType_Hook, (LPVOID*)&SetCurrentType);
     HookHelper::ApplyHook((void*)addr_GetZoomMag, &GetZoomMag_Hook, (LPVOID*)&GetZoomMag);
-	HookHelper::ApplyHook((void*)addr_CycleCtrlSetSelIndex, &CycleCtrlSetSelIndex_Hook, (LPVOID*)&CycleCtrlSetSelIndex);
 	OnCommandOn = reinterpret_cast<decltype(OnCommandOn)>(addr_OnCommandOn);
 	OnCommandOff = reinterpret_cast<decltype(OnCommandOff)>(addr_OnCommandOff);
 	HUDSwapUpdateTriggerName = reinterpret_cast<decltype(HUDSwapUpdateTriggerName)>(addr_HUDSwapUpdateTriggerName);
@@ -329,7 +352,6 @@ static void ApplyControllerClientPatch()
 	DWORD addr_CClientWeaponFire = ScanModuleSignature(g_State.GameClient, "50 FF 57 7C 83 F8 02", "CClientWeaponFire", 4);
 	DWORD addr_HandleMsgPlayerDamage = ScanModuleSignature(g_State.GameClient, "81 EC 4C 01 00 00 55 56 8B B4 24 58 01 00 00", "HandleMsgPlayerDamage");
 	DWORD addr_UpdateHealth = ScanModuleSignature(g_State.GameClient, "8B 41 0C 8B 54 24 04 3B D0 76 02 8B D0 8B 41 04", "UpdateHealth");
-	DWORD addr_UpdateArmor = ScanModuleSignature(g_State.GameClient, "8B 51 10 8B 44 24 04 3B C2 76 02 8B C2 39 41 08", "UpdateArmor");
 	DWORD addr_CHUDMgr_StartFlicker = ScanModuleSignature(g_State.GameClient, "FF 50 70 8B B7 7C 04 00 00 3B B7 80 04 00 00", "CHUDMgr_StartFlicker");
 	DWORD addr_CClientWeapon_WeaponPath_OnImpactCB = ScanModuleSignature(g_State.GameClient, "8B 4C 24 08 85 C9 75 03 32 C0 C3 8B 44 24 04", "CClientWeapon_WeaponPath_OnImpactCB");
 	DWORD addr_HandleFallLand = ScanModuleSignature(g_State.GameClient, "81 EC 38 02 00 00 ?? 8B ?? ?? ?? C0 00 00 00", "HandleFallLand");
@@ -338,12 +360,11 @@ static void ApplyControllerClientPatch()
     DWORD addr_ExitingSlowMo = ScanModuleSignature(g_State.GameClient, "83 EC 10 56 8B F1 DD 86 ?? ?? 00 00 C7 86 ?? ?? 00 00 02 00 00 00", "ExitingSlowMo");
     DWORD addr_UpdateSlowMo = ScanModuleSignature(g_State.GameClient, "83 EC 08 56 8B F1 8B 86 80 02 00 00 83 F8 01", "UpdateSlowMo");
 
-	if (addr_CClientWeaponFire != 0 && addr_HandleMsgPlayerDamage != 0 && addr_UpdateHealth != 0 && addr_UpdateArmor != 0 && addr_CHUDMgr_StartFlicker != 0 && addr_CClientWeapon_WeaponPath_OnImpactCB != 0 && addr_HandleFallLand != 0 && addr_CTurretFX_SetDamageState != 0 && addr_EnterSlowMo != 0 && addr_ExitingSlowMo != 0 && addr_UpdateSlowMo != 0)
+	if (addr_CClientWeaponFire != 0 && addr_HandleMsgPlayerDamage != 0 && addr_UpdateHealth != 0 && addr_CHUDMgr_StartFlicker != 0 && addr_CClientWeapon_WeaponPath_OnImpactCB != 0 && addr_HandleFallLand != 0 && addr_CTurretFX_SetDamageState != 0 && addr_EnterSlowMo != 0 && addr_ExitingSlowMo != 0 && addr_UpdateSlowMo != 0)
 	{
 		HookHelper::ApplyHook((void*)addr_CClientWeaponFire, &CClientWeaponFire_Hook, (LPVOID*)&CClientWeaponFire);
 		HookHelper::ApplyHook((void*)addr_HandleMsgPlayerDamage, &HandleMsgPlayerDamage_Hook, (LPVOID*)&HandleMsgPlayerDamage);
 		HookHelper::ApplyHook((void*)addr_UpdateHealth, &UpdateHealth_Hook, (LPVOID*)&UpdateHealth);
-		HookHelper::ApplyHook((void*)addr_UpdateArmor, &UpdateArmor_Hook, (LPVOID*)&UpdateArmor);
 		HookHelper::ApplyHook((void*)(addr_CHUDMgr_StartFlicker - 0x32), &CHUDMgr_StartFlicker_Hook, (LPVOID*)&CHUDMgr_StartFlicker);
 		HookHelper::ApplyHook((void*)addr_CClientWeapon_WeaponPath_OnImpactCB, &CClientWeapon_WeaponPath_OnImpactCB_Hook, (LPVOID*)&CClientWeapon_WeaponPath_OnImpactCB);
 		HookHelper::ApplyHook((void*)addr_HandleFallLand, &HandleFallLand_Hook, (LPVOID*)&HandleFallLand);
@@ -352,6 +373,8 @@ static void ApplyControllerClientPatch()
         HookHelper::ApplyHook((void*)addr_ExitingSlowMo, &ExitingSlowMo_Hook, (LPVOID*)&ExitingSlowMo);
         HookHelper::ApplyHook((void*)addr_OnCommandOn, &OnCommandOn_Hook, (LPVOID*)&ClientShellOnCommandOn);
 
+        interfaceMgrAddr = MemoryHelper::ReadMemory<DWORD>(addr_HandleMsgPlayerDamage + 0xB0);
+        playerStatsOffset = MemoryHelper::ReadMemory<int>(addr_HandleMsgPlayerDamage + 0xC1);
         slowMoStateOffset = MemoryHelper::ReadMemory<int>(addr_ExitingSlowMo + 0xE);
         slowMoPlayerOffset = MemoryHelper::ReadMemory<int>(addr_UpdateSlowMo + 0x18);
 	}
@@ -398,11 +421,9 @@ static void ApplyControllerClientPatch()
 			HookHelper::ApplyHook((void*)addr_ForceMouseUpdate, &ForceMouseUpdate_Hook, (LPVOID*)&ForceMouseUpdate);
 		}
 	}
-
-	ScreenJoystickHook::InstallHook();
 }
 
-static void ApplyHUDNavMarkerScalingClientPatch()
+static void ApplyHUDNavMarkerScaling()
 {
 	DWORD addr_HUDNavMarkerRender = ScanModuleSignature(g_State.GameClient, "83 EC ?? 56 8B F1 E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? 00 00 A1 ?? ?? ?? ?? 53 8B 58 28", "HUDNavMarkerRender");
 	DWORD addr_HUDNavMarkerRenderArrow = ScanModuleSignature(g_State.GameClient, "83 EC 44 56 8B F1 E8 ?? ?? ?? ?? 84 C0 0F 84 ?? ?? 00 00 8B 86", "HUDNavMarkerRenderArrow");
@@ -446,49 +467,55 @@ static void ApplyHUDScalingClientPatch()
     DWORD addr_HUDTerminate = ScanModuleSignature(g_State.GameClient, "53 56 8B D9 8B B3 7C 04 00 00 8B 83 80 04 00 00 57 33 FF 3B F0", "HUDTerminate");
     DWORD addr_HUDInit = ScanModuleSignature(g_State.GameClient, "8B ?? ?? 8D ?? 78 04 00 00", "HUDInit", 1);
     DWORD addr_HUDRender = ScanModuleSignature(g_State.GameClient, "53 8B D9 8A 43 08 84 C0 74", "HUDRender");
-    DWORD addr_LayoutDBGetPosition = ScanModuleSignature(g_State.GameClient, "83 EC 10 8B 54 24 20 8B 0D", "LayoutDBGetPosition");
-    DWORD addr_GetRectF = ScanModuleSignature(g_State.GameClient, "14 8B 44 24 28 8B 4C 24 18 D9 18", "GetRectF");
     DWORD addr_HUDWeaponListReset = ScanModuleSignature(g_State.GameClient, "51 53 55 8B E9 8B 0D", "HUDWeaponListReset");
-    DWORD addr_InitAdditionalTextureData = ScanModuleSignature(g_State.GameClient, "8B 54 24 04 8B 01 83 EC 20 57", "InitAdditionalTextureData");
     DWORD addr_HUDPausedInit = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 06 57 FF 50 20 8B 0D", "HUDPausedInit");
     DWORD addr_GUIStringRender = ScanModuleSignature(g_State.GameClient, "55 8B EC 83 E4 F8 83 EC 28 56 8B F1 57 8D 4E 30 FF 15", "GUIStringRender");
     DWORD addr_CrosshairThickness = ScanModuleSignature(g_State.GameClient, "7A 3A D9 05 ?? ?? ?? ?? D8 44 24", "CrosshairThickness");
+    DWORD addr_CrosshairDot = ScanModuleSignature(g_State.GameClient, "D9 86 F4 02 00 00 8B 8E F8 02 00 00 D9 54 24 ?? D9 05", "CrosshairDot");
+    DWORD addr_CrosshairLockedDot = ScanModuleSignature(g_State.GameClient, "68 00 00 80 3F 68 00 00 80 3F 89 44 24 3C 89 44 24 4C 89 44 24 5C 89 44 24 6C 8B 86 F4 02 00 00 52", "CrosshairLockedDot");
+    DWORD addr_CrosshairPreview = ScanModuleSignature(g_State.GameClient, "C7 44 24 ?? 00 00 00 41", "CrosshairPreview");
     DWORD addr_PausedWidth = ScanModuleSignature(g_State.GameClient, "C7 83 30 04 00 00 80 02 00 00 89 8B 24 04", "PausedWidth");
     DWORD addr_ScoresPadding = ScanModuleSignature(g_State.GameClient, "83 C1 10 8B C1 89 4C 34 ?? 8B 8D ?? ?? 00 00", "ScoresPadding");
     DWORD addr_HUDTimerInit = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 06 FF 50 20 8B 16 8B CE FF 52 14", "HUDTimerInit");
     DWORD addr_HUDCTFFlagInit = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 06 FF 50 20 8B 16 8B CE FF 52 18 8B 06 6A 00 8B CE C6 46 68 02", "HUDCTFFlagInit");
     DWORD addr_HUDDialogueRender = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 06 FF 50 2C 8B 16 8B CE FF 52 54", "HUDDialogueRender");
     DWORD addr_GUIStringRenderString = ScanModuleSignature(g_State.GameClient, "56 8B F1 8B 46 28 85 C0 74 ?? 8B 74 24 1C 8B 0D", "GUIStringRenderString");
+    DWORD addr_GameDatabase = ScanModuleSignature(g_State.GameClient, "8B 5E 08 55 E8 ?? ?? ?? FF 8B 0D ?? ?? ?? ?? 8B 39 68 ?? ?? ?? ?? 6A 00 68 ?? ?? ?? ?? 53 FF 57", "HUDScaling_GameDatabase");
 
     if (addr_HUDTerminate == 0 ||
         addr_HUDInit == 0 ||
         addr_HUDRender == 0 ||
-        addr_LayoutDBGetPosition == 0 ||
-        addr_GetRectF == 0 ||
         addr_HUDWeaponListReset == 0 ||
-        addr_InitAdditionalTextureData == 0 ||
         addr_HUDPausedInit == 0 ||
         addr_GUIStringRender == 0 ||
         addr_CrosshairThickness == 0 ||
+        addr_CrosshairDot == 0 ||
+        addr_CrosshairLockedDot == 0 ||
+        addr_CrosshairPreview == 0 ||
         addr_PausedWidth == 0 ||
         addr_ScoresPadding == 0 ||
         addr_HUDTimerInit == 0 ||
         addr_HUDCTFFlagInit == 0 ||
         addr_HUDDialogueRender == 0 ||
-        addr_GUIStringRenderString == 0) {
+        addr_GUIStringRenderString == 0 ||
+        addr_GameDatabase == 0) {
         return;
     }
 
     HookHelper::ApplyHook((void*)addr_HUDInit, &HUDInit_Hook, (LPVOID*)&HUDInit);
     HookHelper::ApplyHook((void*)addr_HUDRender, &HUDRender_Hook, (LPVOID*)&HUDRender);
-    HookHelper::ApplyHook((void*)addr_LayoutDBGetPosition, &LayoutDBGetPosition_Hook, (LPVOID*)&LayoutDBGetPosition);
-    HookHelper::ApplyHook((void*)(addr_GetRectF - 0x58), &GetRectF_Hook, (LPVOID*)&GetRectF);
-    HookHelper::ApplyHook((void*)(addr_InitAdditionalTextureData - 6), &InitAdditionalTextureData_Hook, (LPVOID*)&InitAdditionalTextureData);
     HookHelper::ApplyHook((void*)addr_HUDPausedInit, &HUDPausedInit_Hook, (LPVOID*)&HUDPausedInit);
     HookHelper::ApplyHook((void*)addr_GUIStringRender, &GUIStringRender_Hook, (LPVOID*)&GUIStringRender);
     g_State.crosshairThicknessAddr = MemoryHelper::ReadMemory<DWORD>(addr_CrosshairThickness + 4);
+
+    // The dot of a dead player or on a ladder is 1.0f, use the thickness instead
+    MemoryHelper::WriteMemory<DWORD>(addr_CrosshairDot + 0x12, g_State.crosshairThicknessAddr);
+    MemoryHelper::WriteMemory<DWORD>(addr_CrosshairDot + 0x3F, g_State.crosshairThicknessAddr);
+    crosshairLockedDotAddr = addr_CrosshairLockedDot + 1;
+    crosshairPreviewAddr = addr_CrosshairPreview + 4;
     g_State.pausedWidthAddr = addr_PausedWidth + 6;
     g_State.scoresPaddingAddr = addr_ScoresPadding + 2;
+    gameDatabaseAddr = MemoryHelper::ReadMemory<DWORD>(addr_GameDatabase + 0xB);
 	HUDTerminate = reinterpret_cast<decltype(HUDTerminate)>(addr_HUDTerminate);
 	HUDWeaponListReset = reinterpret_cast<decltype(HUDWeaponListReset)>(addr_HUDWeaponListReset);
 	HUDTimerInit = reinterpret_cast<decltype(HUDTimerInit)>(addr_HUDTimerInit);
@@ -512,7 +539,7 @@ static void ApplyHUDScalingClientPatch()
 		HookHelper::ApplyHook((void*)addr_HUDDialogueRender, &HUDDialogueRender_Hook, (LPVOID*)&HUDDialogueRender);
 	}
 
-	ApplyHUDNavMarkerScalingClientPatch();
+	ApplyHUDNavMarkerScaling();
 }
 
 static void ApplySSAAScaleClientPatch()
@@ -526,26 +553,25 @@ static void ApplySSAAScaleClientPatch()
 	HookHelper::ApplyHook((void*)addr_Camera_UpdateRenderTarget, &Camera_UpdateRenderTarget_Hook, (LPVOID*)&Camera_UpdateRenderTarget);
 	g_State.cameraRenderTargetOffset = MemoryHelper::ReadMemory<int>(addr_Camera_UpdateRenderTarget + 0x74);
 
-	// NOP while SSAAScale isn't 1.0
 	cameraRenderTargetCheckAddr = addr_Camera_UpdateRenderTarget + 0x32;
 	memcpy(cameraRenderTargetCheck, (void*)cameraRenderTargetCheckAddr, sizeof(cameraRenderTargetCheck));
 }
 
-static void ApplyFPSLimitMenuOptionClientPatch()
+static void ApplyDisplayMenuClientPatch()
 {
 	if (!FPSLimitMenuOption && !DisplayModeMenuOption) return;
 
 	ScreenDisplayHook::InstallHook();
 }
 
-static void ApplyEchoPatchMenuClientPatch()
+static void ApplyMenuPagesClientPatch()
 {
-	if (!EchoPatchMenu) return;
+	if (!SDLGamepadSupport && !EchoPatchMenu) return;
 
-	ScreenEchoPatchHook::InstallHook();
+	MenuPages::InstallHook();
 }
 
-static void ApplySetWeaponCapacityClientPatch()
+static void ApplyEnableCustomMaxWeaponCapacityClientPatch()
 {
     if (!EnableCustomMaxWeaponCapacity) return;
 
@@ -628,7 +654,7 @@ static void ApplyAutoResolutionClientPatch()
     HookHelper::ApplyHook((void*)addr_SetOption, &SetOption_Hook, (LPVOID*)&SetOption);
 }
 
-static void ApplyKeyboardInputLanguageClientCheck()
+static void ApplyFixKeyboardInputLanguageClientPatch()
 {
     if (!FixKeyboardInputLanguage) return;
 
@@ -656,7 +682,6 @@ static void ApplyWeaponFixesClientPatch()
     DWORD addr_AnimationClearLock = ScanModuleSignature(g_State.GameClient, "E8 BB FF FF FF C7 41 34 FF FF FF FF C7 81 58 01", "AnimationClearLock");
     DWORD addr_SetAnimProp = ScanModuleSignature(g_State.GameClient, "8B 44 24 04 83 F8 FF 74 ?? 83 F8 12 7D ?? 8B 54 24 08 89 04", "SetAnimProp");
     DWORD addr_InitAnimations = ScanModuleSignature(g_State.GameClient, "6A 08 6A 7A 8B CF FF ?? 24 8B ?? 6A 08", "InitAnimations", 3);
-    DWORD addr_GetWeaponSlot = ScanModuleSignature(g_State.GameClient, "8A 51 40 32 C0 84 D2 76 23 56 8B B1 B4 00 00 00 57", "GetWeaponSlot");
     DWORD addr_NextWeapon = ScanModuleSignature(g_State.GameClient, "84 C0 0F 84 ?? 00 00 00 8B CE E8", "NextWeapon");
     DWORD addr_PreviousWeapon = ScanModuleSignature(g_State.GameClient, "8D BE ?? 57 00 00 8B CF E8 ?? ?? ?? ?? 84 C0 74 1F 8B CE E8", "PreviousWeapon");
     DWORD addr_kAP_ACT_Fire_Id = ScanModuleSignature(g_State.GameClient, "84 C0 75 1E 6A 00 68 ?? 00 00 00 6A 00 8B CF", "kAP_ACT_Fire_Id");
@@ -669,7 +694,6 @@ static void ApplyWeaponFixesClientPatch()
         addr_AnimationClearLock == 0 ||
         addr_SetAnimProp == 0 ||
         addr_InitAnimations == 0 ||
-        addr_GetWeaponSlot == 0 ||
         addr_NextWeapon == 0 ||
         addr_PreviousWeapon == 0 ||
         addr_kAP_ACT_Fire_Id == 0 ||
@@ -681,9 +705,9 @@ static void ApplyWeaponFixesClientPatch()
     HookHelper::ApplyHook((void*)addr_UpdateWeaponModel, &UpdateWeaponModel_Hook, (LPVOID*)&UpdateWeaponModel);
     HookHelper::ApplyHook((void*)addr_SetAnimProp, &SetAnimProp_Hook, (LPVOID*)&SetAnimProp);
     HookHelper::ApplyHook((void*)addr_InitAnimations, &InitAnimations_Hook, (LPVOID*)&InitAnimations);
-    HookHelper::ApplyHook((void*)addr_GetWeaponSlot, &GetWeaponSlot_Hook, (LPVOID*)&GetWeaponSlot);
-    HookHelper::ApplyHook((void*)addr_NextWeapon, &NextWeapon_Hook, (LPVOID*)&NextWeapon);
-    HookHelper::ApplyHook((void*)addr_PreviousWeapon, &PreviousWeapon_Hook, (LPVOID*)&PreviousWeapon);
+    DWORD slotCallOffset = g_State.IsExpansion() ? 0x43 : 0x3F;
+    MemoryHelper::MakeCALL(addr_NextWeapon + slotCallOffset, reinterpret_cast<uintptr_t>(&GetNextWeaponSlot));
+    MemoryHelper::MakeCALL(addr_PreviousWeapon + slotCallOffset, reinterpret_cast<uintptr_t>(&GetPreviousWeaponSlot));
     HookHelper::ApplyHook((void*)addr_CanFireWeapon, &CanFireWeapon_Hook, (LPVOID*)&CanFireWeapon);
 	AnimationClearLock = reinterpret_cast<decltype(AnimationClearLock)>(addr_AnimationClearLock);
     g_State.kAP_ACT_Fire_Id = MemoryHelper::ReadMemory<int>(addr_kAP_ACT_Fire_Id + 0x7);
@@ -753,6 +777,23 @@ static void ApplyCrashFixesClientPatch()
 	}
 }
 
+static void ApplyFixAspectRatioBlurClientPatch()
+{
+	if (!FixAspectRatioBlur) return;
+
+	DWORD addr_HUDDamageDirScaleChanged = ScanModuleSignature(g_State.GameClient, "83 EC 30 56 8B F1 8B 86 C4 01 00 00 DB 86 C4 01 00 00 85 C0 57 7D 06", "HUDDamageDirScaleChanged");
+	DWORD addr_GetCameraModifier = ScanModuleSignature(g_State.GameClient, "83 EC 40 53 8B 5C 24 50 33 C0 55 56 8B 74 24 54", "GetCameraModifier");
+
+	if (addr_HUDDamageDirScaleChanged == 0 ||
+		addr_GetCameraModifier == 0) {
+		return;
+	}
+
+	screenResMgrAddr = MemoryHelper::ReadMemory<DWORD>(addr_HUDDamageDirScaleChanged + 0x1F);
+	HookHelper::ApplyHook((void*)addr_HUDDamageDirScaleChanged, &HUDDamageDirScaleChanged_Hook, (LPVOID*)&HUDDamageDirScaleChanged);
+	HookHelper::ApplyHook((void*)addr_GetCameraModifier, &GetCameraModifier_Hook, (LPVOID*)&GetCameraModifier);
+}
+
 static void ApplyFixCameraPitchSnapClientPatch()
 {
 	if (!FixCameraPitchSnap && CustomFOV == 0.0f && !EchoPatchMenu) return;
@@ -779,6 +820,7 @@ static void ApplyCustomFOVClientPatch()
 {
 	if (CustomFOV == 0.0f && !EchoPatchMenu && !WeaponFixes) return;
 
+	// Set by 'ApplyCustomFOV', the exe is patched before the client
 	if (!SetObjectTransforms) return;
 
 	DWORD addr_InitHeadBobNodeControl = ScanModuleSignature(g_State.GameClient, "51 56 57 8B F1 E8 ?? ?? ?? ?? 8B 78 10 85 FF 74 49 8B 0D", "InitHeadBobNodeControl");
@@ -789,6 +831,7 @@ static void ApplyCustomFOVClientPatch()
 	DWORD addr_WorldRender = ScanModuleSignature(g_State.GameClient, "FF 50 ?? A1 ?? ?? ?? ?? 83 C4 0C 8D 4C 24 ?? 51 8D 54 24 ?? 40 52 8B CD A3", "WorldRender");
 	DWORD addr_SlideKick = ScanModuleSignature(g_State.GameClient, "68 ?? ?? 00 00 6A ?? E8 ?? ?? ?? ?? 8B C8 E8 ?? ?? ?? ?? 8A D8 8A 44 24 ?? 84 C0 74 ?? 84 DB 75 ?? 8A 86 ?? ?? 00 00 84 C0", "SlideKick");
 	DWORD addr_GetBreachTransform = ScanModuleSignature(g_State.GameClient, "8A 81 ?? ?? 00 00 84 C0 74 0B 81 C1 ?? 00 00 00 E9 ?? ?? ?? ?? 83 C1 10 E9", "GetBreachTransform");
+	DWORD addr_UpdateDuck = ScanModuleSignature(g_State.GameClient, "8B 48 14 8A 41 30 33 DB 3A C3 0F 85 ?? ?? ?? ?? E8 ?? ?? ?? ?? 39 18", "UpdateDuck");
 	DWORD addr_CalcFirePos = ScanModuleSignature(g_State.GameClient, "83 EC 1C 8B 44 24 24 56 8B F1 8B 08 8B 50 04 8B 40 08 89 44 24 0C 8A 86 ?? ?? 00 00 84 C0 89 4C 24 04 89 54 24 08 74", "CalcFirePos");
 
 	if (addr_InitHeadBobNodeControl == 0 ||
@@ -799,10 +842,12 @@ static void ApplyCustomFOVClientPatch()
 		addr_WorldRender == 0 ||
 		addr_SlideKick == 0 ||
 		addr_GetBreachTransform == 0 ||
+		addr_UpdateDuck == 0 ||
 		addr_CalcFirePos == 0) {
 		return;
 	}
 
+	LadderMgrInstance = reinterpret_cast<decltype(LadderMgrInstance)>(MemoryHelper::ResolveRelativeAddress(addr_UpdateDuck, 0x11));
 	PlayerBodyMgrInstance = reinterpret_cast<decltype(PlayerBodyMgrInstance)>(MemoryHelper::ResolveRelativeAddress(addr_InitHeadBobNodeControl, 0x6));
 	GetCurrentClientWeapon = reinterpret_cast<decltype(GetCurrentClientWeapon)>(MemoryHelper::ResolveRelativeAddress(addr_UpdateWeaponModel, 0x1A));
 	ClientFXMgrEnumerateObjects = reinterpret_cast<decltype(ClientFXMgrEnumerateObjects)>(addr_ClientFXMgrEnumerateObjects);
@@ -941,12 +986,13 @@ static void ApplyPlayerAnimationFixesClientPatch()
 	MemoryHelper::WriteMemory<uint8_t>(addr_SlideKickPitch + 0x3, 0xEB);
 }
 
-static void ApplyConsoleClientPatch()
+static void ApplyConsoleEnabledClientPatch()
 {
 	if (!ConsoleEnabled) return;
 
 	DWORD addr = ScanModuleSignature(g_State.GameClient, "E8 ?? ?? ?? ?? 8A 4C 24 04 88 48 4C C2 04 00 CC", "SetInputState");
 	DWORD addr_ClearAllCommands = ScanModuleSignature(g_State.GameClient, "51 56 8B F1 8B 56 38 8B 4E 40 33 C0 85 D2 C6 44 24 07 01", "ClearAllCommands");
+	DWORD addr_PauseGame = ScanModuleSignature(g_State.GameClient, "E8 ?? ?? ?? ?? 8A 4C 24 0C 84 DB 0F 94 C2 88 48 4C", "PauseGameInputState");
 
 	if (addr != 0)
 	{
@@ -958,10 +1004,18 @@ static void ApplyConsoleClientPatch()
 
 		HookHelper::ApplyHook((void*)addr, &SetInputState_Hook, (LPVOID*)&SetInputState);
 		Console::SetStateCallback(&OnConsoleStateChanged);
+
+		if (addr_PauseGame != 0)
+		{
+			// Replaces the inlined copy of 'SetInputState' with a call, push [esp + 0xC] is its argument
+			MemoryHelper::WriteMemory<DWORD>(addr_PauseGame, 0x0C2474FF);
+			MemoryHelper::MakeCALL(addr_PauseGame + 0x4, addr);
+			MemoryHelper::MakeNOP(addr_PauseGame + 0xE, 3);
+		}
 	}
 }
 
-static void ApplyConsoleDebugToolsClientPatch()
+static void ApplyDebugToolsClientPatch()
 {
 	if (!ConsoleEnabled) return;
 
@@ -1021,9 +1075,9 @@ static void ApplyClientFXHook()
     }
 }
 
-static void ApplyDisableHipFireAccuracyPenalty()
+static void ApplyDisableHipFireAccuracyPenaltyClientPatch()
 {
-    if (!DisableHipFireAccuracyPenalty) return;
+    if (!DisableHipFireAccuracyPenalty && !EchoPatchMenu) return;
 
     DWORD addr = ScanModuleSignature(g_State.GameClient, "83 EC ?? A1 ?? ?? ?? ?? 8B 40 28 56 57 6A 00 8B F1", "DisableHipFireAccuracyPenalty");
 
@@ -1033,27 +1087,7 @@ static void ApplyDisableHipFireAccuracyPenalty()
     }
 }
 
-static void ApplyGameDatabaseHook()
-{
-    if (!HUDScaling && !EchoPatchMenu) return;
-
-    DWORD addr_GameDatabase = ScanModuleSignature(g_State.GameClient, "8B 5E 08 55 E8 ?? ?? ?? FF 8B 0D ?? ?? ?? ?? 8B 39 68 ?? ?? ?? ?? 6A 00 68 ?? ?? ?? ?? 53 FF 57", "HUDScaling_GameDatabase");
-
-    if (addr_GameDatabase != 0)
-    {
-        int pDB = MemoryHelper::ReadMemory<int>(addr_GameDatabase + 0xB);
-        int pGameDatabase = MemoryHelper::ReadMemory<int>(pDB);
-        int pLayoutDB = MemoryHelper::ReadMemory<int>(pGameDatabase);
-
-        HookHelper::ApplyHook((void*)*(int*)(pLayoutDB + 0x58), &DBGetRecord_Hook, (LPVOID*)&DBGetRecord);
-        HookHelper::ApplyHook((void*)*(int*)(pLayoutDB + 0x7C), &DBGetInt32_Hook, (LPVOID*)&DBGetInt32);
-        HookHelper::ApplyHook((void*)*(int*)(pLayoutDB + 0x80), &DBGetFloat_Hook, (LPVOID*)&DBGetFloat);
-        HookHelper::ApplyHook((void*)*(int*)(pLayoutDB + 0x94), &DBGetVector4_Hook, (LPVOID*)&DBGetVector4);
-        //HookHelper::ApplyHook((void*)*(int*)(pLayoutDB + 0x84), &DBGetString_Hook, (LPVOID*)&DBGetString);
-    }
-}
-
-static void ApplyClientPatchSet1()
+static void ApplyScreenDimsHook()
 {
 	if (!HUDScaling && !SDLGamepadSupport && SSAAScale == 1.0f && !EchoPatchMenu) return;
 
@@ -1081,7 +1115,7 @@ static void ApplyClientPatchSet1()
 	HookHelper::ApplyHook((void*)addr_SliderSetSliderPos, &SliderSetSliderPos_Hook, (LPVOID*)&SliderSetSliderPos);
 }
 
-static void ApplyClientPatchSet2()
+static void ApplyEnterWorldHook()
 {
     if (!WeaponFixes && !EnableCustomMaxWeaponCapacity && !SavePersistentWorldState) return;
 
@@ -1093,29 +1127,27 @@ static void ApplyClientPatchSet2()
     }
 }
 
-static void ApplyClientPatchSet3()
+static void ApplyWindowProcHook()
 {
-	if (!SDLGamepadSupport && !ConsoleEnabled && !DisplayModeMenuOption) return;
+	if (!SDLGamepadSupport && !ConsoleEnabled && !DisplayModeMenuOption && !KeepRendererOnFocusLoss && !WindowStylePerMode) return;
 
 	DWORD addr_HookedWindowProc = ScanModuleSignature(g_State.GameClient, "56 8B 74 24 0C 81 FE 03 02 00 00 57 8B 7C 24 14", "HookedWindowProc");
 	DWORD addr_ChangeState = ScanModuleSignature(g_State.GameClient, "8B 44 24 0C 53 8B 5C 24 0C 57 8B 7E 08", "ChangeState");
-	DWORD addr_MsgBoxShow = ScanModuleSignature(g_State.GameClient, "83 EC 70 56 8B F1 8A 86 78 05 00 00 84 C0 0F 85", "MsgBoxShow");
-	DWORD addr_MsgBoxHide = ScanModuleSignature(g_State.GameClient, "56 8B F1 8A 86 78 05 00 00 84 C0 0F 84", "MsgBoxHide");
+	DWORD addr_MessageBoxOffset = ScanModuleSignature(g_State.GameClient, "8B 0D ?? ?? ?? ?? 50 68 ?? ?? ?? ?? 81 C1 ?? ?? ?? ?? C7 44 24 ?? 01 00 00 00 C7 44 24 ?? ?? ?? ?? ?? 89 74 24 ?? E8", "MessageBoxOffset");
 
 	if (addr_HookedWindowProc == 0 ||
 		addr_ChangeState == 0 ||
-		addr_MsgBoxShow == 0 ||
-		addr_MsgBoxHide == 0) {
+		addr_MessageBoxOffset == 0) {
 		return;
 	}
 
+	messageBoxOffset = MemoryHelper::ReadMemory<int>(addr_MessageBoxOffset + 0xE);
+
 	HookHelper::ApplyHook((void*)addr_HookedWindowProc, &HookedWindowProc_Hook, (LPVOID*)&HookedWindowProc);
 	HookHelper::ApplyHook((void*)(addr_ChangeState - 0x13), &ChangeState_Hook, (LPVOID*)&ChangeState);
-	HookHelper::ApplyHook((void*)addr_MsgBoxShow, &MsgBoxShow_Hook, (LPVOID*)&MsgBoxShow);
-	HookHelper::ApplyHook((void*)addr_MsgBoxHide, &MsgBoxHide_Hook, (LPVOID*)&MsgBoxHide);
 }
 
-static void ApplyClientPatchSet4()
+static void ApplyMenuStringsHook()
 {
 	if (!SDLGamepadSupport && !FPSLimitMenuOption && !EchoPatchMenu && !DisplayModeMenuOption) return;
 
@@ -1127,7 +1159,7 @@ static void ApplyClientPatchSet4()
 	}
 }
 
-static void ApplyClientPatchSet5()
+static void ApplyLocalRotationHook()
 {
 	if (!SDLGamepadSupport && !FixCameraPitchSnap && CustomFOV == 0.0f && !EchoPatchMenu) return;
 
@@ -1139,7 +1171,7 @@ static void ApplyClientPatchSet5()
 	}
 }
 
-static void ApplyClientPatchSet6()
+static void ApplyOnGroundHook()
 {
 	if (!HighFPSFixes && !PlayerAnimationFixes) return;
 
@@ -1157,41 +1189,41 @@ void ApplyClientPatch()
 	HookHelper::BeginBatch();
 	ApplyHighFPSFixesClientPatch();
 	ApplyMouseAimMultiplierClientPatch();
-	ApplyXPWidescreenClientPatch();
+	ApplyDisableXPWidescreenFilteringClientPatch();
 	ApplySkipSplashScreenClientPatch();
-	ApplyDisableLetterboxClientPatch();
-	ApplyPersistentWorldClientPatch();
+	ApplyEnablePersistentWorldStateClientPatch();
 	ApplySavePersistentWorldStateClientPatch();
 	ApplyInfiniteFlashlightClientPatch();
-	ApplyControllerClientPatch();
+	ApplySDLGamepadSupportClientPatch();
 	ApplyHUDScalingClientPatch();
 	ApplySSAAScaleClientPatch();
-	ApplyFPSLimitMenuOptionClientPatch();
-	ApplyEchoPatchMenuClientPatch();
-	ApplySetWeaponCapacityClientPatch();
+	ApplyDisplayMenuClientPatch();
+	ApplyMenuPagesClientPatch();
+	ApplyEnableCustomMaxWeaponCapacityClientPatch();
 	ApplyHighResolutionReflectionsClientPatch();
 	ApplyFixWaterReflectionsClientPatch();
 	ApplyFixYear2038ClientPatch();
 	ApplyAutoResolutionClientPatch();
-	ApplyKeyboardInputLanguageClientCheck();
+	ApplyFixKeyboardInputLanguageClientPatch();
 	ApplyWeaponFixesClientPatch();
 	ApplySoundFixesClientPatch();
 	ApplyCrashFixesClientPatch();
+	ApplyFixAspectRatioBlurClientPatch();
 	ApplyFixCameraPitchSnapClientPatch();
 	ApplyCustomFOVClientPatch();
 	ApplyUnifyWeaponCameraPositionClientPatch();
 	ApplyMissionStatisticsClientPatch();
 	ApplyPlayerAnimationFixesClientPatch();
-	ApplyConsoleClientPatch();
-	ApplyConsoleDebugToolsClientPatch();
+	ApplyConsoleEnabledClientPatch();
+	ApplyDebugToolsClientPatch();
 	ApplyClientFXHook();
-	ApplyDisableHipFireAccuracyPenalty();
-	ApplyGameDatabaseHook();
-	ApplyClientPatchSet1();
-	ApplyClientPatchSet2();
-	ApplyClientPatchSet3();
-	ApplyClientPatchSet4();
-	ApplyClientPatchSet5();
-	ApplyClientPatchSet6();
+	ApplyDisableHipFireAccuracyPenaltyClientPatch();
+	ApplyScreenDimsHook();
+	ApplyEnterWorldHook();
+	ApplyWindowProcHook();
+	ApplyMenuStringsHook();
+	ApplyLocalRotationHook();
+	ApplyOnGroundHook();
 	HookHelper::EndBatch();
+	ShowMissingSignatures("GameClient.dll");
 }

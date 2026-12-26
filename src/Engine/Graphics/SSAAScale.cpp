@@ -4,6 +4,9 @@
 #include "../../Addresses.cpp"
 #include "SSAAResolve.cpp"
 
+static int ssaaWidth = 0;
+static int ssaaHeight = 0;
+
 int(__stdcall* CreateRenderTarget)(int, int, int, DWORD*) = nullptr;
 int(__stdcall* StretchRect)(int, const float*, int, const float*) = nullptr;
 
@@ -29,8 +32,8 @@ static int __stdcall CreateRenderTarget_Hook(int width, int height, int flags, D
             height = std::min((int)(height * scale), (int)caps.MaxTextureHeight);
         }
 
-        g_State.ssaaWidth = width;
-        g_State.ssaaHeight = height;
+        ssaaWidth = width;
+        ssaaHeight = height;
     }
 
     return CreateRenderTarget(width, height, flags, target);
@@ -50,7 +53,7 @@ static bool ResolveSSAAToScreen()
     // The scene target is still bound when its copy to the screen is requested
     if (SUCCEEDED(device->GetRenderTarget(0, &sourceSurface)) &&
         SUCCEEDED(sourceSurface->GetDesc(&desc)) &&
-        desc.Width == (UINT)g_State.ssaaWidth && desc.Height == (UINT)g_State.ssaaHeight &&
+        desc.Width == (UINT)ssaaWidth && desc.Height == (UINT)ssaaHeight &&
         SUCCEEDED(sourceSurface->GetContainer(__uuidof(IDirect3DTexture9), reinterpret_cast<void**>(&sourceTexture))) &&
         SUCCEEDED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &backBuffer)))
     {

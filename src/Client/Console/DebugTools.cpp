@@ -1,9 +1,10 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Engine/Console/EngineInterfaces.cpp"
+#include "../../Core/EngineInterface.cpp"
 #include "../../Server/Console/DebugLines.cpp"
-#include "ConsoleMgr.hpp"
+#include "../../Engine/Console/ConsoleMgr.cpp"
+#include "../Client.cpp"
 
 // =======================
 // ConsoleDebugTools
@@ -34,7 +35,6 @@ namespace DebugTools
     static bool isScreenShotMode = false;
     static bool isNoclip = false;
     static DWORD noclipObject = 0;
-    static int cameraPointCount = 0;
 
     // Perturb of the weapon, read by the calculations of the accuracy manager
     static DWORD accuracyMgr = 0;
@@ -204,13 +204,21 @@ namespace DebugTools
         {
             isNoclip = enable;
             noclipObject = GetClientObject();
-            Console::Print(enable ? "Noclip on" : "Noclip off");
+            Console::Print(enable ? "Noclip on, turn it off before saving" : "Noclip off");
         }
     }
 
     static void __cdecl TeleportToStartProgram(int, char**)
     {
-        if (RequireGame("TeleportToStart") && SendCheat(GetCheatTeleport(), 1))
+        if (!RequireGame("TeleportToStart"))
+            return;
+
+        if (isNoclip && SendCheat(GetCheatClip(), 0))
+        {
+            isNoclip = false;
+        }
+
+        if (SendCheat(GetCheatTeleport(), 1))
         {
             Console::Print("Back to the start of the level");
         }
@@ -247,7 +255,7 @@ namespace DebugTools
 
         if (argc > 0 && _stricmp(argv[0], "save") == 0)
         {
-            std::string name = argc > 1 ? argv[1] : "CameraPoint" + std::to_string(++cameraPointCount);
+            std::string name = argc > 1 ? argv[1] : "CameraPoint" + std::to_string(time(nullptr));
             FILE* file = nullptr;
             if (fopen_s(&file, "CameraPoints.txt", "a") != 0 || !file)
             {

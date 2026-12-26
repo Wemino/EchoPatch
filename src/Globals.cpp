@@ -16,8 +16,6 @@
 #include <unordered_set>
 #include <unordered_map>
 
-#include "FpsLimiter.hpp"
-
 #include "imgui/imgui.h"
 #include "imgui/imgui_impl_dx9.h"
 #include "imgui/imgui_impl_win32.h"
@@ -45,6 +43,7 @@ static constexpr float NODE_TRACKER_MIN_ANGLE = 0.000001f;
 static constexpr float DEFAULT_FOV = 70.0f;
 static constexpr float MAX_CUSTOM_FOV = 110.0f;
 static constexpr float DEFAULT_NEAR_Z = 4.3f;
+static constexpr float DEGREES_TO_RADIANS = 3.14159265f / 180.0f;
 
 enum FEARGAME
 {
@@ -97,15 +96,10 @@ struct GlobalState
 	// HUD Scaling
 	// ======================
 	float scalingFactor = 0.0f;
-	float scalingFactorText = 0.0f;
-	float scalingFactorScores = 0.0f;
 	float scalingFactorCrosshair = 0.0f;
 	float crosshairSize = 0.0f;
 	float perturbScale = 0.5f;
 	float useTextScaling = 0.0f;
-	bool updateHUD = false;
-	bool isRenderingHUD = false;
-	bool isInitializingNavMarkers = false;
 	DWORD crosshairThicknessAddr = 0;
 	DWORD pausedWidthAddr = 0;
 	DWORD scoresPaddingAddr = 0;
@@ -114,11 +108,8 @@ struct GlobalState
 	// ======================
 	// HUD Elements
 	// ======================
-	int CHUDMgr = 0;
-	int CHUDPaused = 0;
 	int CHUDWeaponList = 0;
 	int CHUDGrenadeList = 0;
-	int CHUDNavMarkerMgr = 0;
 
 	// ======================
 	// Resolution Settings
@@ -148,7 +139,9 @@ struct GlobalState
 	DWORD playerMgrAddr = 0;
 	DWORD physicsLTAddr = 0;
 	bool isPlaying = false;
-	bool isMsgBoxVisible = false;
+	bool isPauseMenuOpen = false;
+	bool isInLevel = false;
+	const bool* pIsMsgBoxVisible = nullptr;
 	bool isEnteringWorld = false;
 	bool isInCameraUpdateRenderTarget = false;
 
@@ -156,11 +149,8 @@ struct GlobalState
 	// SSAA
 	// ======================
 	int ssaaRenderTarget = 0;
-	int ssaaWidth = 0;
-	int ssaaHeight = 0;
 	int cameraRenderTargetOffset = 0;
 	bool isRenderingSSAAScene = false;
-	float antiAliasFSOverSample = 0.0f;
 
 	// ======================
 	// NoLODBias
@@ -175,13 +165,14 @@ struct GlobalState
 	float volumetricLightShadowSize = 0.0f;
 
 	// ======================
-	// DisableLetterbox
+	// InfiniteFlashlight
 	// ======================
-	DWORD letterboxAddr = 0;
+	DWORD flashlightBarAddr = 0;
 
 	// ======================
 	// Controller State
 	// ======================
+	int pBindMgr = 0;
 	int pUseCursor = 0;
 	int pCurrentType = 0;
 	int currentType = 0;
@@ -194,7 +185,6 @@ struct GlobalState
 	bool shouldLockCursorToCenter = false;
 	bool isUsingRemoteDetonator = false;
 	bool isOperatingTurret = false;
-	bool isBuildingCScreenJoystick = false;
 	bool hasButtonGlyphs = false;
 	DWORD textureStringAddr = 0;
 	DWORD drawPrimAddr = 0;
@@ -244,26 +234,16 @@ struct GlobalState
 	// Console
 	// ======================
 	bool isConsoleOpen = false;
-	bool wasInputDisabled = false;
 
 	// ======================
 	// MipMapBias Override
 	// ======================
 	std::vector<void*> sharpTextures;
 	bool stageIsDirty[16] = { false };
-	float stageBias[16] = { 0.0f };
 
 	// ======================
 	// HUD Data
 	// ======================
-	struct HudScalingRule
-	{
-		std::unordered_set<std::string_view> attributes;
-		float* scalingFactorPtr;
-	};
-
-	static inline std::unordered_map<std::string_view, int> textDataMap;
-	static inline std::unordered_map<std::string_view, HudScalingRule> hudScalingRules;
 };
 
 GlobalState g_State;
@@ -279,8 +259,24 @@ static bool IsTargetFrameDue(double& lastTime)
 	if (elapsedTime < MIN_TARGET_FRAME_TIME)
 		return false;
 
-	lastTime = elapsedTime < TARGET_FRAME_TIME * 2 ? lastTime + TARGET_FRAME_TIME : g_State.totalRealTime;
+	lastTime = elapsedTime < TARGET_FRAME_TIME * 4 ? std::max(lastTime + TARGET_FRAME_TIME, g_State.totalRealTime - TARGET_FRAME_TIME) : g_State.totalRealTime;
 	return true;
+}
+
+static bool IsUpdateDue(int object, int other = 0)
+{
+	static std::unordered_map<uint64_t, double> updateTimes;
+	static double pruneTime = 0.0;
+
+	double currentTime = g_State.totalRealTime;
+	if (currentTime - pruneTime > 1.0)
+	{
+		std::erase_if(updateTimes, [currentTime](const auto& entry) { return currentTime - entry.second > 1.0; });
+		pruneTime = currentTime;
+	}
+
+	uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(object)) << 32) | static_cast<uint32_t>(other);
+	return IsTargetFrameDue(updateTimes.try_emplace(key, -1.0).first->second);
 }
 
 // =============================
@@ -369,69 +365,6 @@ float GPadAimEdgeDelayTime = 0.0f;
 float GPadAimEdgeMultiplier = 0.0f;
 float GPadAimAspectRatio = 0.0f;
 float GPadZoomMagThreshold = 0.0f;
-int GAMEPAD_SOUTH = 0;
-int GAMEPAD_SOUTH_HOLD = -1;
-int GAMEPAD_SOUTH_HOLD_TIME = 500;
-int GAMEPAD_EAST = 0;
-int GAMEPAD_EAST_HOLD = -1;
-int GAMEPAD_EAST_HOLD_TIME = 500;
-int GAMEPAD_WEST = 0;
-int GAMEPAD_WEST_HOLD = -1;
-int GAMEPAD_WEST_HOLD_TIME = 500;
-int GAMEPAD_NORTH = 0;
-int GAMEPAD_NORTH_HOLD = -1;
-int GAMEPAD_NORTH_HOLD_TIME = 500;
-int GAMEPAD_LEFT_STICK = 0;
-int GAMEPAD_LEFT_STICK_HOLD = -1;
-int GAMEPAD_LEFT_STICK_HOLD_TIME = 500;
-int GAMEPAD_RIGHT_STICK = 0;
-int GAMEPAD_RIGHT_STICK_HOLD = -1;
-int GAMEPAD_RIGHT_STICK_HOLD_TIME = 500;
-int GAMEPAD_LEFT_SHOULDER = 0;
-int GAMEPAD_LEFT_SHOULDER_HOLD = -1;
-int GAMEPAD_LEFT_SHOULDER_HOLD_TIME = 500;
-int GAMEPAD_RIGHT_SHOULDER = 0;
-int GAMEPAD_RIGHT_SHOULDER_HOLD = -1;
-int GAMEPAD_RIGHT_SHOULDER_HOLD_TIME = 500;
-int GAMEPAD_DPAD_UP = 0;
-int GAMEPAD_DPAD_UP_HOLD = -1;
-int GAMEPAD_DPAD_UP_HOLD_TIME = 500;
-int GAMEPAD_DPAD_DOWN = 0;
-int GAMEPAD_DPAD_DOWN_HOLD = -1;
-int GAMEPAD_DPAD_DOWN_HOLD_TIME = 500;
-int GAMEPAD_DPAD_LEFT = 0;
-int GAMEPAD_DPAD_LEFT_HOLD = -1;
-int GAMEPAD_DPAD_LEFT_HOLD_TIME = 500;
-int GAMEPAD_DPAD_RIGHT = 0;
-int GAMEPAD_DPAD_RIGHT_HOLD = -1;
-int GAMEPAD_DPAD_RIGHT_HOLD_TIME = 500;
-int GAMEPAD_LEFT_TRIGGER = 0;
-int GAMEPAD_LEFT_TRIGGER_HOLD = -1;
-int GAMEPAD_LEFT_TRIGGER_HOLD_TIME = 500;
-int GAMEPAD_RIGHT_TRIGGER = 0;
-int GAMEPAD_RIGHT_TRIGGER_HOLD = -1;
-int GAMEPAD_RIGHT_TRIGGER_HOLD_TIME = 500;
-int GAMEPAD_BACK = 0;
-int GAMEPAD_BACK_HOLD = -1;
-int GAMEPAD_BACK_HOLD_TIME = 500;
-int GAMEPAD_START = 0;
-int GAMEPAD_START_HOLD = -1;
-int GAMEPAD_START_HOLD_TIME = 500;
-int GAMEPAD_MISC1 = 0;
-int GAMEPAD_MISC1_HOLD = -1;
-int GAMEPAD_MISC1_HOLD_TIME = 500;
-int GAMEPAD_RIGHT_PADDLE1 = 0;
-int GAMEPAD_RIGHT_PADDLE1_HOLD = -1;
-int GAMEPAD_RIGHT_PADDLE1_HOLD_TIME = 500;
-int GAMEPAD_LEFT_PADDLE1 = 0;
-int GAMEPAD_LEFT_PADDLE1_HOLD = -1;
-int GAMEPAD_LEFT_PADDLE1_HOLD_TIME = 500;
-int GAMEPAD_RIGHT_PADDLE2 = 0;
-int GAMEPAD_RIGHT_PADDLE2_HOLD = -1;
-int GAMEPAD_RIGHT_PADDLE2_HOLD_TIME = 500;
-int GAMEPAD_LEFT_PADDLE2 = 0;
-int GAMEPAD_LEFT_PADDLE2_HOLD = -1;
-int GAMEPAD_LEFT_PADDLE2_HOLD_TIME = 500;
 
 // SkipIntro
 bool SkipSplashScreen = false;
@@ -468,7 +401,7 @@ bool MissionStatistics = false;
 bool EnableCrashHandler = false;
 bool LoadASIPlugins = false;
 bool EchoPatchMenu = false;
-bool ShowErrors = false;
+bool ShowErrors = true;
 
 // Accessor for signature scanning
 DWORD ScanModuleSignature(HMODULE Module, std::string_view Signature, const char* PatchName, int FunctionStartCheckCount = -1, bool ShowError = true);
@@ -482,14 +415,35 @@ IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARA
 
 #include "helper.cpp"
 
+static std::string missingSignatures;
+static std::string newMissingSignatures;
+
 DWORD ScanModuleSignature(HMODULE Module, std::string_view Signature, const char* PatchName, int FunctionStartCheckCount, bool ShowError)
 {
     DWORD Address = MemoryHelper::FindSignatureAddress(Module, Signature, FunctionStartCheckCount);
-    if (Address == 0 && ShowErrors && ShowError)
+    if (Address == 0 && ShowError)
     {
-        std::string ErrorMessage = "Error: Unable to find signature for patch: ";
-        ErrorMessage += PatchName;
-        MessageBoxA(NULL, ErrorMessage.c_str(), "EchoPatch", MB_ICONERROR);
+        newMissingSignatures += newMissingSignatures.empty() ? PatchName : std::string(", ") + PatchName;
     }
     return Address;
+}
+
+static void ShowMissingSignatures(const char* fileName)
+{
+    if (newMissingSignatures.empty())
+        return;
+
+    std::string names = std::string(fileName) + ": " + newMissingSignatures;
+    newMissingSignatures.clear();
+
+    if (missingSignatures.find(names) != std::string::npos)
+        return;
+
+    missingSignatures += names + "\r\n";
+
+    if (ShowErrors)
+    {
+        std::string errorMessage = std::string("Some features of EchoPatch are off, this game or mod uses another version of ") + fileName + ".\nShowErrors = 0 in EchoPatch.ini hides this message.\n\nSignatures not found in " + names;
+        MessageBoxA(NULL, errorMessage.c_str(), "EchoPatch", MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND);
+    }
 }

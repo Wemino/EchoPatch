@@ -1,10 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
+#include "../Client.cpp"
 
 // CPlayerCamera::m_SmoothPitchTimer
 static constexpr int SmoothPitchTimerOffset = 0x1C0;

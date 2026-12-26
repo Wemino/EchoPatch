@@ -1389,16 +1389,16 @@ static void ApplyHavokPhysicsFix()
     RigidBodyMarkTransformDirty = reinterpret_cast<decltype(RigidBodyMarkTransformDirty)>(GetAddress(Addr::RigidBodyMarkTransformDirty));
     ObjectMarkAttachmentsDirty = reinterpret_cast<decltype(ObjectMarkAttachmentsDirty)>(GetAddress(Addr::ObjectMarkAttachmentsDirty));
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::PhysicsSimUpdate), &PhysicsSimUpdate_Hook, (LPVOID*)&PhysicsSimUpdate, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::PhysicsSimTerm), &PhysicsSimTerm_Hook, (LPVOID*)&PhysicsSimTerm, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::PhysicsSimStepForward), &PhysicsSimStepForward_Hook, (LPVOID*)&PhysicsSimStepForward, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::hkWorldStepDeltaTime), &hkWorldStepDeltaTime_Hook, (LPVOID*)&hkWorldStepDeltaTime, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyKeyframe), &RigidBodyKeyframe_Hook, (LPVOID*)&RigidBodyKeyframe, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodySoftKeyframe), &RigidBodySoftKeyframe_Hook, (LPVOID*)&RigidBodySoftKeyframe, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyTerm), &RigidBodyTerm_Hook, (LPVOID*)&RigidBodyTerm, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyTeleport), &RigidBodyTeleport_Hook, (LPVOID*)&RigidBodyTeleport, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodySetKeyframed), &RigidBodySetKeyframed_Hook, (LPVOID*)&RigidBodySetKeyframed, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyApplyForce), &RigidBodyApplyForce_Hook, (LPVOID*)&RigidBodyApplyForce, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyApplyTorque), &RigidBodyApplyTorque_Hook, (LPVOID*)&RigidBodyApplyTorque, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::BreakableBuildJacobian), &BreakableBuildJacobian_Hook, (LPVOID*)&BreakableBuildJacobian, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::PhysicsSimUpdate), &PhysicsSimUpdate_Hook, (LPVOID*)&PhysicsSimUpdate);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::PhysicsSimTerm), &PhysicsSimTerm_Hook, (LPVOID*)&PhysicsSimTerm);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::PhysicsSimStepForward), &PhysicsSimStepForward_Hook, (LPVOID*)&PhysicsSimStepForward);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::hkWorldStepDeltaTime), &hkWorldStepDeltaTime_Hook, (LPVOID*)&hkWorldStepDeltaTime);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyKeyframe), &RigidBodyKeyframe_Hook, (LPVOID*)&RigidBodyKeyframe);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodySoftKeyframe), &RigidBodySoftKeyframe_Hook, (LPVOID*)&RigidBodySoftKeyframe);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyTerm), &RigidBodyTerm_Hook, (LPVOID*)&RigidBodyTerm);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyTeleport), &RigidBodyTeleport_Hook, (LPVOID*)&RigidBodyTeleport);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodySetKeyframed), &RigidBodySetKeyframed_Hook, (LPVOID*)&RigidBodySetKeyframed);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyApplyForce), &RigidBodyApplyForce_Hook, (LPVOID*)&RigidBodyApplyForce);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::RigidBodyApplyTorque), &RigidBodyApplyTorque_Hook, (LPVOID*)&RigidBodyApplyTorque);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::BreakableBuildJacobian), &BreakableBuildJacobian_Hook, (LPVOID*)&BreakableBuildJacobian);
 }

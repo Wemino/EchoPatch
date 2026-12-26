@@ -2,20 +2,24 @@
 
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
-#include "ConsoleMgr.hpp"
+#include "../Console/ConsoleMgr.cpp"
 #include "../../Controller/Controller.hpp"
 #include "../Graphics/MaxFPS.cpp"
+#include "../Fixes/HighFPSFixes.cpp"
+#include "../Fixes/KeepRendererOnFocusLoss.cpp"
+#include "../Fixes/WindowedFixes.cpp"
 
-// Alt+Enter of DisplayModeMenuOption, in ScreenDisplayHook.hpp
+// Alt+Enter of DisplayModeMenuOption, in DisplayMenu.cpp
 namespace ScreenDisplayHook { void ApplyPendingDisplayMode(); }
 
 static LARGE_INTEGER performanceFrequency{};
 static LARGE_INTEGER lastFrameCounter{};
+static double longestFrameTime = 0.0;
 
 int(__thiscall* MainGameLoop)(int) = nullptr;
 
 // ===============================================
-// MaxFPS & SDLGamepadSupport & ConsoleEnabled
+// MaxFPS & SDLGamepadSupport & ConsoleEnabled & WindowedFixes
 // ===============================================
 
 static int __fastcall MainGameLoop_Hook(int thisPtr, int)
@@ -45,6 +49,11 @@ static int __fastcall MainGameLoop_Hook(int thisPtr, int)
         ScreenDisplayHook::ApplyPendingDisplayMode();
     }
 
+    if (WindowedFixes)
+    {
+        KeepCursorInWindow();
+    }
+
     if (HighFPSFixes)
     {
         clientTimerMgr = thisPtr + 0x5D4;
@@ -66,6 +75,9 @@ static int __fastcall MainGameLoop_Hook(int thisPtr, int)
         }
         lastFrameCounter = frameCounter;
         g_State.frameCount++;
+
+        longestFrameTime = std::max(g_State.realFrameTime, longestFrameTime * 0.95);
+        shadowOutlineStep = longestFrameTime < 0.0125 && g_State.simulationTimeScale >= 1.0 ? 0.0295 : 0.025;
     }
 
     return MainGameLoop(thisPtr);
@@ -75,5 +87,5 @@ static void HookMainLoop()
 {
     QueryPerformanceFrequency(&performanceFrequency);
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::MainGameLoop), &MainGameLoop_Hook, (LPVOID*)&MainGameLoop, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::MainGameLoop), &MainGameLoop_Hook, (LPVOID*)&MainGameLoop);
 }

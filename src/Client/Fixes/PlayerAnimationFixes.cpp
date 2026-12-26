@@ -1,10 +1,9 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
-#include "../../Controller/Controller.hpp"
-#include "../../Controller/ScreenJoystickHook.hpp"
-#include "../../ClientFX/ClientFX.hpp"
-#include "../../Server/Server.hpp"
+#include "../Client.cpp"
+#include "../../Core/EngineInterface.cpp"
+#include "../../Engine/Display/CustomFOV.cpp"
 
 static std::unordered_set<int> unlockedContexts;
 static DWORD normalMotionOnGroundReturn = 0;

@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../../Core/EngineInterface.cpp"
 
 // ActiveWorldModel
 static constexpr int DoorCollisionRotationPtOffset = 0x288;
@@ -9,34 +10,12 @@ static constexpr uint8_t DoorCollisionTypeRotating = 2;
 
 static int doorCollisionTypeOffset = 0;
 static int doorCollisionActivatorOffset = 0;
-static int doorCollisionGetObjectPosOffset = 0;
-static DWORD doorCollisionLTServerAddr = 0;
 
 bool(__thiscall* AWMTestObjectCollision)(int, int, const float*, const float*, int*) = nullptr;
 
 // ==================
 // FixDoorCollision
 // ==================
-
-static uintptr_t DoorCollisionLTServerMethod(int ltServer, int nOffset)
-{
-    return *reinterpret_cast<uintptr_t*>(*reinterpret_cast<uintptr_t*>(ltServer) + nOffset);
-}
-
-static bool DoorCollisionGetObjectPos(int hObject, float* pPos)
-{
-    using GetObjectPos_t = int(__thiscall*)(int, int, float*);
-    int ltServer = MemoryHelper::ReadMemory<int>(doorCollisionLTServerAddr);
-    return reinterpret_cast<GetObjectPos_t>(DoorCollisionLTServerMethod(ltServer, doorCollisionGetObjectPosOffset))(ltServer, hObject, pPos) == 0;
-}
-
-// SetObjectPos follows GetObjectPos in ILTCSBase
-static void DoorCollisionSetObjectPos(int hObject, const float* pPos)
-{
-    using SetObjectPos_t = int(__thiscall*)(int, int, const float*);
-    int ltServer = MemoryHelper::ReadMemory<int>(doorCollisionLTServerAddr);
-    reinterpret_cast<SetObjectPos_t>(DoorCollisionLTServerMethod(ltServer, doorCollisionGetObjectPosOffset + 4))(ltServer, hObject, pPos);
-}
 
 static float DoorCollisionDist(const float* a, const float* b)
 {
@@ -60,14 +39,14 @@ static bool __fastcall CalcNewPosRotTestCollision_Hook(int thisPtr, int, int hTe
 
     int hDoor = *reinterpret_cast<int*>(thisPtr + 8);
     float vDoorPos[3];
-    if (!DoorCollisionGetObjectPos(hDoor, vDoorPos))
+    if (EngineInterface::Call<int>(EngineInterface::GetServer(), EngineInterface::Slot::GetObjectPos, hDoor, vDoorPos) != 0)
         return AWMTestObjectCollision(thisPtr, hTest, pTestPos, pTestRot, nullptr);
 
     // A door pushing into a player can be left off its path and then fails every move, a rotating door keeps the same distance to its rotation point
     const float* vRotationPt = reinterpret_cast<const float*>(thisPtr + DoorCollisionRotationPtOffset);
     if (std::fabs(DoorCollisionDist(vDoorPos, vRotationPt) - DoorCollisionDist(pTestPos, vRotationPt)) > 1.0f)
     {
-        DoorCollisionSetObjectPos(hDoor, pTestPos);
+        EngineInterface::Call<int>(EngineInterface::GetServer(), EngineInterface::Slot::SetObjectPos, hDoor, pTestPos);
         return false;
     }
 
@@ -93,8 +72,6 @@ static void ApplyFixDoorCollisionServerPatch()
 
     doorCollisionTypeOffset = MemoryHelper::ReadMemory<int>(addr_ActivatorCheck + 0x2);
     doorCollisionActivatorOffset = MemoryHelper::ReadMemory<int>(addr_ActivatorCheck + 0x13);
-    doorCollisionLTServerAddr = MemoryHelper::ReadMemory<DWORD>(addr_ActivatorCheck + 0x1F);
-    doorCollisionGetObjectPosOffset = MemoryHelper::ReadMemory<uint8_t>(addr_ActivatorCheck + 0x2D);
     AWMTestObjectCollision = reinterpret_cast<decltype(AWMTestObjectCollision)>(MemoryHelper::ResolveRelativeAddress(addr_TestCollisionCall, 0xD));
 
     MemoryHelper::MakeCALL(addr_TestCollisionCall + 0xC, reinterpret_cast<uintptr_t>(&CalcNewPosRotTestCollision_Hook));

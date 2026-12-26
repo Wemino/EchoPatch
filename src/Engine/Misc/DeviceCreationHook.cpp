@@ -2,6 +2,8 @@
 
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
+#include "../Fixes/ReduceTextureMemory.cpp"
+#include "../Graphics/ReducedMipMapBias.cpp"
 
 // DX12 mode's adapter, in DX12Direct3D9.cpp
 namespace DX12 { SIZE_T GetDedicatedVideoMemory(); }
@@ -74,7 +76,6 @@ static bool __fastcall CreateAndInitializeDevice_Hook(DWORD* thisp, int, DWORD* 
     if (result)
     {
         IDirect3DDevice9* device = reinterpret_cast<IDirect3DDevice9*>(thisp[0]);
-        if (!device) return result;
 
         if (FastVRAMDetection && g_State.cachedVRAM == 0)
         {
@@ -112,5 +113,5 @@ static void ApplyDeviceCreationHook()
 {
     if (!ReducedMipMapBias && !FastVRAMDetection && !ReduceTextureMemory) return;
 
-    HookHelper::ApplyHook((void*)GetAddress(Addr::CreateAndInitializeDevice), &CreateAndInitializeDevice_Hook, (LPVOID*)&CreateAndInitializeDevice, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::CreateAndInitializeDevice), &CreateAndInitializeDevice_Hook, (LPVOID*)&CreateAndInitializeDevice);
 }

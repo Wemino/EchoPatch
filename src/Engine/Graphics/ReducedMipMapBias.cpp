@@ -11,179 +11,36 @@ static constexpr float DEFAULT_MIPMAP_BIAS = -0.25f;
 
 static std::vector<std::string> sharpTexturePaths;
 
-namespace TextureHelper
+struct SharpTextureFolder
 {
-	inline bool StartsWithI(const char* path, const char* prefix)
-	{
-		while (*prefix)
-		{
-			char p = *path++;
-			char x = *prefix++;
+    const char* folder;
+    std::vector<const char*> names; // empty = whole folder
+};
 
-			if (p >= 'A' && p <= 'Z') p += 32;
-			if (x >= 'A' && x <= 'Z') x += 32;
-
-			if (p != x)
-				return false;
-		}
-		return true;
-	}
-
-	inline bool ContainsI(const char* path, const char* substr)
-	{
-		if (!path || !substr)
-			return false;
-
-		size_t subLen = strlen(substr);
-		size_t pathLen = strlen(path);
-
-		if (subLen > pathLen)
-			return false;
-
-		for (size_t i = 0; i <= pathLen - subLen; i++)
-		{
-			bool match = true;
-			for (size_t j = 0; j < subLen; j++)
-			{
-				char p = path[i + j];
-				char s = substr[j];
-
-				if (p >= 'A' && p <= 'Z') p += 32;
-				if (s >= 'A' && s <= 'Z') s += 32;
-
-				if (p != s)
-				{
-					match = false;
-					break;
-				}
-			}
-			if (match)
-				return true;
-		}
-		return false;
-	}
-
-	inline bool ShouldKeepSharp(const char* path)
-	{
-		if (!path)
-			return false;
-
-		// Prefix (base game)
-		if (StartsWithI(path, "attachments\\"))
-			return true;
-		if (StartsWithI(path, "chars\\skins\\"))
-			return true;
-		if (StartsWithI(path, "FX\\"))
-			return true;
-		if (StartsWithI(path, "guns\\"))
-			return true;
-		if (StartsWithI(path, "Interface\\"))
-			return true;
-
-		// Prefix (expansions)
-		if (StartsWithI(path, "charsxp\\"))
-			return true;
-		if (StartsWithI(path, "fx-xp\\"))
-			return true;
-		if (StartsWithI(path, "guns-xp\\"))
-			return true;
-		if (StartsWithI(path, "Attachments-XP\\"))
-			return true;
-
-		// Prefabs - full folder paths
-		if (StartsWithI(path, "Prefabs\\Systemic\\Elevators\\"))
-			return true;
-		if (StartsWithI(path, "Prefabs\\Systemic\\Security\\"))
-			return true;
-		if (StartsWithI(path, "Prefabs\\Systemic\\Vehicles\\"))
-			return true;
-		if (StartsWithI(path, "Prefabs\\Industrial\\Spillway\\"))
-			return true;
-		if (StartsWithI(path, "Prefabs\\Industrial\\Interactive\\"))
-			return true;
-
-		// Materials - Industrial
-		if (StartsWithI(path, "Materials\\Industrial\\"))
-		{
-			if (ContainsI(path, "Cabinet") ||
-				ContainsI(path, "Elevator"))
-				return true;
-		}
-
-		// Prefabs - Industrial
-		if (StartsWithI(path, "Prefabs\\Industrial\\"))
-		{
-			if (ContainsI(path, "Barrel") ||
-				ContainsI(path, "box") ||
-				ContainsI(path, "Bucket") ||
-				ContainsI(path, "Cargo") ||
-				ContainsI(path, "control_unit") ||
-				ContainsI(path, "Door") ||
-				ContainsI(path, "hammer") ||
-				ContainsI(path, "generator") ||
-				ContainsI(path, "Garage_Gate") ||
-				ContainsI(path, "Dumpster") ||
-				ContainsI(path, "Fan") ||
-				ContainsI(path, "Machine") ||
-				ContainsI(path, "Phone") ||
-				ContainsI(path, "rack_pallet") ||
-				ContainsI(path, "power_") ||
-				ContainsI(path, "shelf_metal") ||
-				ContainsI(path, "spray_") ||
-				ContainsI(path, "tool_chest") ||
-				ContainsI(path, "Wallbox") ||
-				ContainsI(path, "workbench") ||
-				ContainsI(path, "wrench"))
-				return true;
-		}
-
-		// Prefabs - Office
-		if (StartsWithI(path, "Prefabs\\Office\\"))
-		{
-			if (ContainsI(path, "Book") ||
-				ContainsI(path, "Cactus") ||
-				ContainsI(path, "Copier") ||
-				ContainsI(path, "Kiosk") ||
-				ContainsI(path, "mouse_"))
-				return true;
-		}
-
-		// Prefabs - Tech
-		if (StartsWithI(path, "Prefabs\\Tech\\"))
-		{
-			if (ContainsI(path, "alma") ||
-				ContainsI(path, "barrel_tech_"))
-				return true;
-		}
-
-		// Prefabs - Test
-		if (StartsWithI(path, "Prefabs\\Test\\"))
-		{
-			if (ContainsI(path, "chair02") ||
-				ContainsI(path, "desk_") ||
-				ContainsI(path, "DeskMonitor"))
-				return true;
-		}
-
-		// Tex - Office
-		if (StartsWithI(path, "Tex\\Office\\"))
-		{
-			if (ContainsI(path, "CorporateART01") ||
-				ContainsI(path, "Painting01") ||
-				ContainsI(path, "Painting03"))
-				return true;
-		}
-
-		// Tex - Industrial
-		if (StartsWithI(path, "Tex\\Industrial\\"))
-		{
-			if (ContainsI(path, "Fence"))
-				return true;
-		}
-
-		return false;
-	}
-}
+static const SharpTextureFolder sharpTextureFolders[] =
+{
+    { "attachments\\" },
+    { "chars\\skins\\" },
+    { "FX\\" },
+    { "guns\\" },
+    { "Interface\\" },
+    { "charsxp\\" },
+    { "fx-xp\\" },
+    { "guns-xp\\" },
+    { "Attachments-XP\\" },
+    { "Prefabs\\Systemic\\Elevators\\" },
+    { "Prefabs\\Systemic\\Security\\" },
+    { "Prefabs\\Systemic\\Vehicles\\" },
+    { "Prefabs\\Industrial\\Spillway\\" },
+    { "Prefabs\\Industrial\\Interactive\\" },
+    { "Prefabs\\Industrial\\", { "Barrel", "box", "Bucket", "Cargo", "control_unit", "Door", "hammer", "generator", "Garage_Gate", "Dumpster", "Fan", "Machine", "Phone", "rack_pallet", "power_", "shelf_metal", "spray_", "tool_chest", "workbench", "wrench" } },
+    { "Prefabs\\Office\\", { "Book", "Cactus", "Copier", "Kiosk", "mouse_" } },
+    { "Prefabs\\Tech\\", { "alma", "barrel_tech_" } },
+    { "Prefabs\\Test\\", { "chair02", "desk_", "DeskMonitor" } },
+    { "Materials\\Industrial\\", { "Cabinet", "Elevator" } },
+    { "Tex\\Office\\", { "CorporateART01", "Painting01", "Painting03" } },
+    { "Tex\\Industrial\\", { "Fence" } },
+};
 
 HRESULT(WINAPI* D3D9_SetTexture)(IDirect3DDevice9*, DWORD, IDirect3DBaseTexture9*) = nullptr;
 int(__thiscall* LoadWorld)(BYTE*, int, int) = nullptr;
@@ -198,6 +55,24 @@ static int __fastcall LoadWorld_Hook(BYTE* thisPtr, int, int a2, int a3)
     int result = LoadWorld(thisPtr, a2, a3);
     isLoadingWorld = false;
     return result;
+}
+
+static bool ShouldKeepSharp(const char* path)
+{
+    for (const SharpTextureFolder& sharp : sharpTextureFolders)
+    {
+        if (_strnicmp(path, sharp.folder, strlen(sharp.folder)) != 0) continue;
+        if (sharp.names.empty())
+            return true;
+
+        for (const char* name : sharp.names)
+        {
+            if (StrStrIA(path, name))
+                return true;
+        }
+    }
+
+    return false;
 }
 
 static bool IsSharpTexturePath(const char* path)
@@ -255,12 +130,9 @@ static HRESULT WINAPI SetTexture_Hook(IDirect3DDevice9* device, DWORD Stage, IDi
 
         float sharpBias = g_State.isRenderingSSAAScene ? std::min(-1.5f + ssaaBiasOffset, 0.0f) : -1.5f;
 
-        if (!g_State.stageIsDirty[Stage] || g_State.stageBias[Stage] != sharpBias)
-        {
-            device->SetSamplerState(Stage, D3DSAMP_MIPMAPLODBIAS, *reinterpret_cast<DWORD*>(&sharpBias));
-            g_State.stageIsDirty[Stage] = true;
-            g_State.stageBias[Stage] = sharpBias;
-        }
+        // The engine writes its own bias to all stages when a scene starts
+        device->SetSamplerState(Stage, D3DSAMP_MIPMAPLODBIAS, *reinterpret_cast<DWORD*>(&sharpBias));
+        g_State.stageIsDirty[Stage] = true;
     }
     else if (g_State.stageIsDirty[Stage])
     {

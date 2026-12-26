@@ -23,6 +23,7 @@ static double clientTimerExactTime = 0.0;
 static double clientTimerOffset = 0.0;
 static LARGE_INTEGER clientTimerFrequency{};
 static int clientTimerMgr = 0;
+static double shadowOutlineStep = 0.025;
 static bool isClientTimerAnchored = false;
 static bool isClientTimerUpdate = false;
 
@@ -170,10 +171,15 @@ static void ApplyHighFPSFixes()
 
     QueryPerformanceFrequency(&clientTimerFrequency);
     AnimTrackerAdvance = reinterpret_cast<decltype(AnimTrackerAdvance)>(MemoryHelper::ResolveRelativeAddress(addr_AnimTrackerUpdate, 0x36));
-    HookHelper::ApplyHook((void*)addr_AnimTrackerUpdate, &AnimTrackerUpdate_Hook, (LPVOID*)&AnimTrackerUpdate, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::TimerListUpdate), &TimerListUpdate_Hook, (LPVOID*)&TimerListUpdate, g_State.CurrentFEARGame == FEAR);
-    HookHelper::ApplyHook((void*)GetAddress(Addr::TimerUpdate), &TimerUpdate_Hook, (LPVOID*)&TimerUpdate, g_State.CurrentFEARGame == FEAR);
+    HookHelper::ApplyHook((void*)addr_AnimTrackerUpdate, &AnimTrackerUpdate_Hook, (LPVOID*)&AnimTrackerUpdate);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::TimerListUpdate), &TimerListUpdate_Hook, (LPVOID*)&TimerListUpdate);
+    HookHelper::ApplyHook((void*)GetAddress(Addr::TimerUpdate), &TimerUpdate_Hook, (LPVOID*)&TimerUpdate);
 
     MemoryHelper::MakeCALL(addr_SoundVelocityFrameTime, reinterpret_cast<uintptr_t>(&SoundVelocityFrameTime_Hook));
     MemoryHelper::MakeNOP(addr_SoundVelocityFrameTime + 0x5, 3);
+
+    if (g_State.CurrentFEARGame == FEARXP || g_State.CurrentFEARGame == FEARXP2)
+    {
+        MemoryHelper::WriteMemory<double*>(GetAddress(Addr::ShadowOutlineStep) + 0x2, &shadowOutlineStep);
+    }
 }
