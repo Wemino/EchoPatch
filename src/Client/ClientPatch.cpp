@@ -733,6 +733,22 @@ static void ApplyWeaponFixesClientPatch()
     HookHelper::ApplyHook((void*)addr_HUDWeaponListUpdate, &HUDWeaponListUpdate_Hook, (LPVOID*)&HUDWeaponListUpdate);
 }
 
+static void ApplyEffectFixesClientPatch()
+{
+    if (!EffectFixes) return;
+
+    DWORD addr_SpecialFXNotifyUpdate = ScanModuleSignature(g_State.GameClient, "8B 46 0C 85 C0 74 3F 8B 4E 10 51 8B 0D ?? ?? ?? ?? 50 81 C1 ?? ?? 00 00 E8 ?? ?? ?? ?? 8B 7E 18 3B 7E 1C", "SpecialFXNotifyUpdate");
+    DWORD addr_SpecialEffectNotify = ScanModuleSignature(g_State.GameClient, "53 8B 5C 24 08 85 DB 56 57 8B F9 74 12 8B 0D ?? ?? ?? ?? 8B 01 6A 01 6A 01 6A 03 53 FF 50 10", "SpecialEffectNotify");
+
+    if (addr_SpecialFXNotifyUpdate == 0 ||
+        addr_SpecialEffectNotify == 0)
+        return;
+
+    // Dispatch through 'CGameClientShell::SpecialEffectNotify' instead of 'CSFXMgr::HandleSFXMsg'
+    MemoryHelper::MakeNOP(addr_SpecialFXNotifyUpdate + 0x12, 6);
+    MemoryHelper::MakeCALL(addr_SpecialFXNotifyUpdate + 0x18, addr_SpecialEffectNotify);
+}
+
 static void ApplySoundFixesClientPatch()
 {
     if (!SoundFixes) return;
@@ -1206,6 +1222,7 @@ void ApplyClientPatch()
 	ApplyAutoResolutionClientPatch();
 	ApplyFixKeyboardInputLanguageClientPatch();
 	ApplyWeaponFixesClientPatch();
+	ApplyEffectFixesClientPatch();
 	ApplySoundFixesClientPatch();
 	ApplyCrashFixesClientPatch();
 	ApplyFixAspectRatioBlurClientPatch();
