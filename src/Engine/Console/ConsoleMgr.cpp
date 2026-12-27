@@ -2146,6 +2146,9 @@ inline void ApplyConsoleStyle()
     style.ColorMarkerSize = 0.0f;
     style.ImageRounding = 0.0f;
 
+    style.SymbolArrowSizeFactor = ImVec2(0.69f, 0.60f);
+    style.SymbolArrowThicknessFactor = 0.0f;
+
     ImVec4* colors = style.Colors;
 
     ImVec4 bgDark = ImVec4(0.05f, 0.05f, 0.06f, 0.95f);
@@ -2201,10 +2204,10 @@ inline void ApplyConsoleStyle()
 
     colors[ImGuiCol_Tab] = bgMid;
     colors[ImGuiCol_TabHovered] = ImVec4(0.24f, 0.22f, 0.20f, 1.00f);
-    colors[ImGuiCol_TabActive] = ImVec4(0.20f, 0.17f, 0.14f, 1.00f);
+    colors[ImGuiCol_TabSelected] = ImVec4(0.20f, 0.17f, 0.14f, 1.00f);
     colors[ImGuiCol_TabSelectedOverline] = accent;
-    colors[ImGuiCol_TabUnfocused] = bgMid;
-    colors[ImGuiCol_TabUnfocusedActive] = ImVec4(0.16f, 0.14f, 0.12f, 1.00f);
+    colors[ImGuiCol_TabDimmed] = bgMid;
+    colors[ImGuiCol_TabDimmedSelected] = ImVec4(0.16f, 0.14f, 0.12f, 1.00f);
     colors[ImGuiCol_TabDimmedSelectedOverline] = accentDim;
 
     colors[ImGuiCol_TableHeaderBg] = ImVec4(0.12f, 0.11f, 0.10f, 1.00f);
