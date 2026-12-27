@@ -259,6 +259,7 @@
     <ClInclude Include="..\src\Server\Controller\RumbleEnabled.cpp" />
     <ClInclude Include="..\src\Server\Extra\DoorBashing.cpp" />
     <ClInclude Include="..\src\Server\Extra\EnableCustomMaxWeaponCapacity.cpp" />
+    <ClInclude Include="..\src\Server\Extra\MissionStatistics.cpp" />
     <ClInclude Include="..\src\Server\Extra\UncapDismemberment.cpp" />
     <ClInclude Include="..\src\Server\Fixes\AIFixes.cpp" />
     <ClInclude Include="..\src\Server\Fixes\CrashFixes.cpp" />

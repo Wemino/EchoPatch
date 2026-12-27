@@ -5,6 +5,7 @@
 #include "Controller/RumbleEnabled.cpp"
 #include "Extra/DoorBashing.cpp"
 #include "Extra/EnableCustomMaxWeaponCapacity.cpp"
+#include "Extra/MissionStatistics.cpp"
 #include "Extra/UncapDismemberment.cpp"
 #include "Fixes/AIFixes.cpp"
 #include "Fixes/CrashFixes.cpp"
@@ -26,6 +27,7 @@ void ApplyServerPatch()
     ApplyEnableCustomMaxWeaponCapacityServerPatch();
     ApplyDoorBashingServerPatch();
     ApplyUncapDismembermentServerPatch();
+    ApplyMissionStatisticsServerPatch();
     ApplyHighFPSFixesServerPatch();
     ApplyFixWaterReflectionsServerPatch();
     ApplyFixDoorCollisionServerPatch();

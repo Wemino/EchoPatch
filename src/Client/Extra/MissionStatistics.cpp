@@ -9,7 +9,7 @@ struct MissionStats
 	uint32_t dwNumHits;
 	uint32_t dwNumTimesSeen;
 	uint32_t dwNumEvasions;
-	uint32_t dwNumBodies;
+	uint32_t dwNumBodies; // Melee kills
 	uint32_t dwNumEnemyKills;
 	uint32_t dwNumFriendKills;
 	uint32_t dwNumNeutralKills;
@@ -52,19 +52,21 @@ static bool SetStatisticsLines(const MissionStats& stats)
 	if (stats.dwNumHits == 0 && stats.dwNumEnemyKills == 0 && stats.dwNumTimesHit == 0)
 		return false;
 
-	wchar_t line[128];
+	wchar_t kills[64];
+	swprintf_s(kills, L"%ls: %u (%ls: %u)", LoadStringByID("IDS_COOP_STAT_KILLS"), stats.dwNumEnemyKills, LoadStringByID("IDS_CONTROL_ALT_FIRING"), stats.dwNumBodies);
+
 	std::wstring timesHit = stats.dwNumTimesHit != 0 ? FormatStatistic("IDS_M_STAT_TIMES_HIT", stats.dwNumTimesHit) : LoadStringByID("IDS_M_STAT_UNDAMAGED");
 
 	if (stats.dwNumShotsFired == 0)
 	{
-		swprintf_s(line, L"%ls: %u", LoadStringByID("IDS_COOP_STAT_KILLS"), stats.dwNumEnemyKills);
-		statisticsLines[0] = line;
+		statisticsLines[0] = kills;
 		statisticsLines[1] = timesHit;
 		return true;
 	}
 
 	uint32_t accuracy = std::min(stats.dwNumHits, stats.dwNumShotsFired) * 100 / stats.dwNumShotsFired;
-	swprintf_s(line, L"%ls: %u%%   %ls: %u", LoadStringByID("IDS_COOP_STAT_ACCURACY"), accuracy, LoadStringByID("IDS_COOP_STAT_KILLS"), stats.dwNumEnemyKills);
+	wchar_t line[128];
+	swprintf_s(line, L"%ls: %u%%   %ls", LoadStringByID("IDS_COOP_STAT_ACCURACY"), accuracy, kills);
 	statisticsLines[0] = line;
 	statisticsLines[1] = FormatStatistic("IDS_M_STAT_MARKSMANSHIP", stats.dwHitLocations[1]) + L"   " + timesHit; // HL_HEAD
 	return true;

@@ -63,6 +63,7 @@ Resolves multiple issues at high framerates (particularly when using Slow-Mo):
 - Slow-motion charge and timer desynchronization.
 - Degraded AI reactions.
 - Turning barely affecting weapon accuracy.
+- Less accurate automatic fire while aiming.
 - Explosions pushing the player too far.
 - Repeated damage effects from fire and other hazards.
 
@@ -106,14 +107,35 @@ Adds an **FPS Limit** setting to Options → Display.
 
 The framerate can also be capped to any value with `OverrideMaxFPS` in `EchoPatch.ini`, whether VSync is enabled or not.  
 
+## Display Mode
+Adds a **Display Mode** setting to Options → Display (fullscreen, fullscreen borderless or windowed).  
+Alt+Enter switches between fullscreen and windowed.
+
+Also fixes several window issues:
+- Blurry or oversized window with Windows display scaling.
+- Visual artifacts in windowed mode.
+- Anti-aliasing and gamma settings not working in windowed mode.
+- Windows key not working.
+
 ## Weapon Fixes
 Addresses several weapon-related issues:
 - Fix Aim/Zoom not working when loading a save during a cutscene.
 - Automatic weapons stuck in firing animation when loading a save made mid-fire.
 - Weapon cycling not working when there's an empty slot between two weapons.
 - Weapon model position not updating correctly after reloading a save with the same weapon equipped.
+- Weapon HUD occasionally showing two selected weapons after loading a save.
+- Grenades and mines hanging in the air or teleporting after loading a save.
 
 > **Note**: These issues were partially fixed in the Extraction Point and Perseus Mandate expansions.
+
+## AI Fixes
+Addresses several AI issues:
+- Enemies not joining the fight of an ally.
+- Squads losing their current tactic after loading a save.
+- Enemies unable to cross a few spots in some levels.
+- Enemies throwing grenades from an empty hand.
+- Covers staying blocked for the other enemies after one of them left.
+- Enemies ignoring dead allies after loading a save.
 
 ## Controller Support
 
@@ -195,6 +217,16 @@ The behavior of this option can be edited by setting `CheckLAAPatch` in the `[Fi
 > EchoPatch detects this problem and offers to patch the executable and restart the game.  
 > The other solution is to turn off **Force randomization for images (Mandatory ASLR)** for `FEAR.exe` in **Windows Security > App & browser control > Exploit protection settings > Program settings**.
 
+## Crash Fixes
+Addresses several crashes and freezes:
+- Rare crash when killing the first Replica soldier.
+- Crash when displaying long texts at resolutions above 2400 pixels in height, such as 5K (5120×2880).
+- Excessive memory usage when loading the next level without the LAA patch.
+- Crash when switching to another window while the game starts.
+- Freeze at the end of intro videos.
+- Freeze when an enemy looks for a path in some levels.
+- Endless loading screen when the game can't save between two levels.
+
 ## Persistent World State
 Keeps objects (bodies, blood stains, debris, bullet holes, shell casings, glass shards…) from despawning.
 
@@ -253,6 +285,22 @@ Improves resolution quality of reflective surfaces and displays.
   </table>
 </div>
 
+## HD Volumetric Lights
+Improves resolution quality of volumetric light beams and their shadows.
+
+<div align="center">
+  <table>
+    <tr>
+      <td width="50%"><img style="width:100%" src="https://raw.githubusercontent.com/Wemino/EchoPatch/main/assets/VolumetricLights_Off.png"></td>
+      <td width="50%"><img style="width:100%" src="https://raw.githubusercontent.com/Wemino/EchoPatch/main/assets/VolumetricLights_On.png"></td>
+    </tr>
+    <tr>
+      <td align="center">4K Vanilla</td>
+      <td align="center">4K EchoPatch</td>
+    </tr>
+  </table>
+</div>
+
 ## Aspect Ratio Blur Fixes
 Corrects post-process blur effects that were hardcoded for a 4:3 aspect ratio.  
 On the original shaders the blur kernel size does not scale with the display resolution, so the effect stretches horizontally as the aspect ratio widens, becoming increasingly smeared at 16:9 and severe at ultrawide resolutions. The fixed shaders derive the kernel from the actual resolution, keeping the blur consistent at any aspect ratio.
@@ -304,6 +352,10 @@ This applies to:
   </table>
 </div>
 
+## Z-Fighting Fix
+When two surfaces are almost in the same place, the game can't tell which one is in front, so they flicker as the camera moves.  
+This fixes it for distant buildings and for debris piled on the ground.
+
 ## No Model LOD Bias
 Disable LOD bias to render models at full quality at any distance.
 
@@ -329,7 +381,7 @@ Set `MouseAimMultiplier` in `EchoPatch.ini` (default `1.0`).
 
 ## Custom FOV
 Overrides the default 70° field of view and applies automatic viewmodel correction to preserve proper viewmodel proportions at wider FOVs.  
-Set `CustomFOV` in `EchoPatch.ini` (0 = disabled).
+Set `CustomFOV` in `EchoPatch.ini` (0 = disabled, up to 110).
 
 <div align="center">
   <table>
@@ -399,6 +451,14 @@ Restores the in-game developer console with a reimplemented frontend using [ImGu
 ## EAX Audio Fix
 Allows local DirectSound wrappers like [DSOAL](https://github.com/kcat/dsoal) to load correctly, enabling EAX and hardware audio mixing. The game normally uses COM to initialize DirectSound, which bypasses local DLLs and loads the system version instead. This fix intercepts that call and redirects it to the local wrapper.
 
+## Sound Fixes
+Addresses several sound issues:
+- Objects falling on metal floors staying silent.
+- Loud impacts being cut off by weaker ones.
+- Short freeze when a long song starts.
+- Missing sound in Extraction Point when another window is in front during startup.
+- Missing sound when the Windows MP3 codec is unavailable.
+
 ## Weapon Capacity Editor
 Customize max weapon capacity via `MaxWeaponCapacity` (0–10).  
 Enable with `EnableCustomMaxWeaponCapacity = 1`.  
@@ -418,6 +478,22 @@ Removes the limits on dismemberment. By default, the next 7 kills after a dismem
 The chance of severing a limb is unchanged.  
 Enable with `UncapDismemberment = 1`.  
 It also lets `GibFrequencyCap` (0–10, 5 by default like the game) change how many kills have to pass after a body gibs before another body can gib, `0` removes the limit.
+
+## Mission Statistics
+The game counts mission statistics but never shows them.  
+This option displays the accuracy, kills, melee kills, head shots and times hit on the loading screen after a mission.  
+Enable with `MissionStatistics = 1`, or in the **Extra** category of the EchoPatch menu.
+
+<div align="center">
+  <table>
+    <tr>
+      <td width="75%"><img style="width:100%" src="https://raw.githubusercontent.com/Wemino/EchoPatch/main/assets/MissionStatistics.png"></td>
+    </tr>
+    <tr>
+      <td align="center">Mission Statistics</td>
+    </tr>
+  </table>
+</div>
 
 ## Disable PunkBuster Initialization
 Disables initialization of PunkBuster, the deprecated online anti-cheat service that shipped with the original game.  
