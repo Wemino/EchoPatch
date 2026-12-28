@@ -504,8 +504,8 @@ static void ApplyAIFixesServerPatch()
     // Arriving at a node locks its cluster a second time, but leaving only unlocks it once
     MemoryHelper::WriteMemory<uint8_t>(addr_AINodeLock + 0x7, 0x2F);
 
-    HookHelper::ApplyHook((void*)MemoryHelper::ResolveRelativeAddress(addr_AIStimulusMgrLoad, 0x1), &AIStimulusRecordLoad_Hook, (LPVOID*)&AIStimulusRecordLoad);
-    HookHelper::ApplyHook((void*)addr_AIStimulusMgrInit, &AIStimulusMgrInit_Hook, (LPVOID*)&AIStimulusMgrInit);
-    HookHelper::ApplyHook((void*)addr_RegisterPersistentStimuli, &RegisterPersistentStimuli_Hook, (LPVOID*)&RegisterPersistentStimuli);
+    HookHelper::ApplyHookReplaceable((void*)MemoryHelper::ResolveRelativeAddress(addr_AIStimulusMgrLoad, 0x1), &AIStimulusRecordLoad_Hook, (LPVOID*)&AIStimulusRecordLoad);
+    HookHelper::ApplyHookReplaceable((void*)addr_AIStimulusMgrInit, &AIStimulusMgrInit_Hook, (LPVOID*)&AIStimulusMgrInit);
+    HookHelper::ApplyHookReplaceable((void*)addr_RegisterPersistentStimuli, &RegisterPersistentStimuli_Hook, (LPVOID*)&RegisterPersistentStimuli);
     HookHelper::ApplyHookReplaceable((void*)addr_AINavMeshRuntimeSetup, &AINavMeshRuntimeSetup_Hook, (LPVOID*)&AINavMeshRuntimeSetup);
 }
