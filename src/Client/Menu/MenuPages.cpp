@@ -184,6 +184,11 @@ namespace MenuPages
             }
         }
 
+        if (page == PAGE_GRAPHICS)
+        {
+            GetOption("OverrideMaxFPS").range.max = static_cast<int>(GetHighestRefreshRate());
+        }
+
         if (page == PAGE_BUTTON_MAPPING)
         {
             for (int i = PAGE_FACE_BUTTONS; i <= PAGE_EXTRA_BUTTONS; i++)
@@ -399,9 +404,7 @@ namespace MenuPages
         else if (menuPage.bindingCount != 0)
         {
             // Built again, another type of controller may be connected
-            CallVirtual<void>(menuPage.screen, VTBL_SCREEN_TERM);
-            CallVirtual<bool>(menuPage.screen, VTBL_SCREEN_INIT, s_optionsScreenId);
-            *(reinterpret_cast<bool*>(menuPage.screen) + SCREEN_BUILT_OFFSET) = false;
+            ResetScreen(menuPage.screen, s_optionsScreenId);
         }
 
         // The layout record of the options was already used by Init

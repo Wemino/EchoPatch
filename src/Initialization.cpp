@@ -193,11 +193,6 @@ static void ReadConfig()
         ForceBorderlessFullscreen = false;
     }
 
-    if (OverrideMaxFPS > 0.0f)
-    {
-        FPSLimitMenuOption = false;
-    }
-
     // Borderless fullscreen runs the device windowed
     if (ForceBorderlessFullscreen && !ForceWindowed)
     {

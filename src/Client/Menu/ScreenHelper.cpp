@@ -110,6 +110,7 @@ namespace ScreenHelper
     // CLTGUICtrl virtual functions
     static constexpr int VTBL_CTRL_DESTROY = 3;
     static constexpr int VTBL_CTRL_ENABLE = 40;
+    static constexpr int VTBL_CTRL_SHOW = 41;
     static constexpr int VTBL_CTRL_UPDATE_DATA = 42;
     static constexpr int VTBL_CTRL_ADD_STRING = 55;
 
@@ -194,6 +195,14 @@ namespace ScreenHelper
         *reinterpret_cast<bool*>(interfaceMgr + SwitchingRenderModesOffset) = true;
         CallVirtual<int>(ltClient, RunConsoleCommandOffset / sizeof(uintptr_t), "RestartRender");
         *reinterpret_cast<bool*>(interfaceMgr + SwitchingRenderModesOffset) = false;
+    }
+
+    static void ResetScreen(int* screen, int layoutScreenId)
+    {
+        // The game builds it again at its next opening
+        CallVirtual<void>(screen, VTBL_SCREEN_TERM);
+        CallVirtual<bool>(screen, VTBL_SCREEN_INIT, layoutScreenId);
+        *(reinterpret_cast<bool*>(screen) + SCREEN_BUILT_OFFSET) = false;
     }
 
     // =========================================================================

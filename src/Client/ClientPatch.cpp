@@ -559,7 +559,7 @@ static void ApplySSAAScaleClientPatch()
 
 static void ApplyDisplayMenuClientPatch()
 {
-	if (!FPSLimitMenuOption && !DisplayModeMenuOption) return;
+	if (!FPSLimitMenuOption && !DisplayModeMenuOption && !HUDScaling && !EchoPatchMenu) return;
 
 	ScreenDisplayHook::InstallHook();
 }

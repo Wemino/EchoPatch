@@ -41,6 +41,7 @@ namespace ScreenDisplayHook
     static constexpr uint32_t FRAME_RECT_FRAME = 0;
     static constexpr uint32_t FRAME_RECT_GAMMA_IMAGE = 1;
 
+    static int* s_screenDisplay = nullptr;
     static bool s_isBuildingScreenDisplay = false;
     static int s_addedHeight = 0;
     static int s_frameBottom = 0;
@@ -58,6 +59,17 @@ namespace ScreenDisplayHook
     // =========================================================================
     // FPS Limit
     // =========================================================================
+
+    static bool IsFPSLimitShown()
+    {
+        return FPSLimitMenuOption && OverrideMaxFPS == 0.0f;
+    }
+
+    static bool IsTextScalingHidden()
+    {
+        // Extraction Point doesn't have "HUD Text Scaling"
+        return HUDScaling && g_State.CurrentFEARGame != FEARXP;
+    }
 
     static UINT SelectionToMaxFPS(uint8_t selection)
     {
@@ -206,6 +218,14 @@ namespace ScreenDisplayHook
     // Logic & Hooks
     // =========================================================================
 
+    static void ResetScreenDisplay()
+    {
+        if (s_screenDisplay)
+        {
+            ResetScreen(s_screenDisplay, s_screenDisplay[SCREEN_ID_INDEX]);
+        }
+    }
+
     static DWORD* __stdcall LayoutDBGetRect_Hook(DWORD* pRect, int hRecord, const char* pszAttribute, uint32_t nIndex)
     {
         DWORD* result = LayoutDBGetRect(pRect, hRecord, pszAttribute, nIndex);
@@ -226,7 +246,7 @@ namespace ScreenDisplayHook
             int width = rect[2] - rect[0];
             int height = rect[3] - rect[1];
 
-            if (nIndex == FRAME_RECT_GAMMA_IMAGE && height > s_addedHeight * 2)
+            if (nIndex == FRAME_RECT_GAMMA_IMAGE && s_addedHeight > 0 && height > s_addedHeight * 2)
             {
                 int newWidth = width * (height - s_addedHeight) / height;
 
@@ -258,12 +278,21 @@ namespace ScreenDisplayHook
                 s_displayModeCycle = AddCycle(thisPtr, L"Display Mode", "IDS_HELP_DISPLAY_MODE", &g_DisplayModeSelection, { L"Fullscreen", L"Fullscreen borderless", L"Windowed" }, gap, width, cs.rnBaseRect.bottom);
             }
 
-            if (FPSLimitMenuOption)
+            if (IsFPSLimitShown())
             {
                 s_refreshRates = GetDisplayRefreshRates();
                 g_FPSLimitSelection = MaxFPSToSelection(GetMaxFPS());
                 s_fpsLimitCycle = AddCycle(thisPtr, L"FPS Limit", "IDS_HELP_FPS_LIMIT", &g_FPSLimitSelection, GetFPSLimitStrings(), gap, width, cs.rnBaseRect.bottom);
             }
+        }
+
+        if (s_isBuildingScreenDisplay && IsTextScalingHidden() && cs.szHelpID && strcmp(cs.szHelpID, "ScreenDisplay_TextScaling_Help") == 0)
+        {
+            SetNextPosition(thisPtr, thisPtr[SCREEN_DEFAULT_POS_X_INDEX], thisPtr[SCREEN_DEFAULT_POS_Y_INDEX] - cs.rnBaseRect.bottom - thisPtr[SCREEN_ITEM_SPACING_INDEX]);
+
+            int* toggle = AddToggleByName(thisPtr, pString, cs, bFixed, szFont, nFontHeight);
+            CallVirtual<void>(toggle, VTBL_CTRL_SHOW, false);
+            return toggle;
         }
 
         return AddToggleByName(thisPtr, pString, cs, bFixed, szFont, nFontHeight);
@@ -354,15 +383,18 @@ namespace ScreenDisplayHook
         if (fontSize <= 0)
             return CScreenDisplay_Build(thisPtr);
 
-        int rowCount = (DisplayModeMenuOption ? 1 : 0) + (FPSLimitMenuOption ? 1 : 0);
+        int rowCount = (DisplayModeMenuOption ? 1 : 0) + (IsFPSLimitShown() ? 1 : 0) - (IsTextScalingHidden() ? 1 : 0);
         s_addedHeight = (fontSize + thisPtr[SCREEN_ITEM_SPACING_INDEX]) * rowCount;
         s_fpsLimitCycle = nullptr;
         s_displayModeCycle = nullptr;
+        s_screenDisplay = thisPtr;
 
         s_isBuildingScreenDisplay = true;
         bool result = CScreenDisplay_Build(thisPtr);
         s_isBuildingScreenDisplay = false;
 
+        // OnFocus only scales the frame if the resolution changed
+        CallVirtual<void>(thisPtr, VTBL_SCREEN_DIMS_CHANGED);
         return result;
     }
 

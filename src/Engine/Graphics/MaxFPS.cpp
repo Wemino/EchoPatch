@@ -84,7 +84,13 @@ static std::vector<UINT> GetDisplayRefreshRates()
     return refreshRates;
 }
 
-// MaxFPS is -1 until a limit is chosen, it is also treated as -1 if it isn't a refresh rate of the display
+static UINT GetHighestRefreshRate()
+{
+    std::vector<UINT> refreshRates = GetSupportedRefreshRates(0, 0);
+    return refreshRates.empty() ? GetDisplayRefreshRates().back() : refreshRates.back();
+}
+
+// MaxFPS is -1 until a limit is chosen, it is also treated as -1 if it isn't a refresh rate of the display or is below OverrideMaxFPS
 static UINT GetMaxFPS()
 {
     std::vector<UINT> refreshRates = GetDisplayRefreshRates();
@@ -93,7 +99,7 @@ static UINT GetMaxFPS()
     UINT maxFPSDistance = UINT_MAX;
     for (UINT refreshRate : refreshRates)
     {
-        if (static_cast<float>(refreshRate) == MaxFPS)
+        if (static_cast<float>(refreshRate) == MaxFPS && MaxFPS >= OverrideMaxFPS)
             return refreshRate;
 
         UINT distance = refreshRate > DEFAULT_MAX_FPS ? refreshRate - DEFAULT_MAX_FPS : DEFAULT_MAX_FPS - refreshRate;

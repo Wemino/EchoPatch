@@ -8,6 +8,7 @@
 #include "../../Engine/DX12/DX12Mode.cpp"
 #include "../../Engine/Misc/ConsoleVariableHook.cpp"
 #include "../Display/HUDScaling.cpp"
+#include "DisplayMenu.cpp"
 #include "ScreenHelper.cpp"
 
 namespace MenuOptions
@@ -118,6 +119,13 @@ namespace MenuOptions
         return s_text;
     }
 
+    static const wchar_t* __cdecl FPSLimiterText(int position, void*)
+    {
+        static wchar_t s_text[16];
+        swprintf_s(s_text, L"%d FPS", position);
+        return position < static_cast<int>(MIN_REFRESH_RATE) ? L"Off" : s_text;
+    }
+
     static const wchar_t* __cdecl HoldDurationText(int position, void*)
     {
         static wchar_t s_text[16];
@@ -156,6 +164,14 @@ namespace MenuOptions
         s_isDX12Changed = true;
     }
 
+    static void ApplyOverrideMaxFPS()
+    {
+        UpdateFpsLimiter();
+        ScreenDisplayHook::ResetScreenDisplay();
+
+        s_isRestartRenderNeeded |= IsRefreshRateOutdated();
+    }
+
     // Value asked by the game, kept by the console unless EchoPatch changed it to 0
     static float GetGameValue(const char* varName, float lastValue)
     {
@@ -169,7 +185,7 @@ namespace MenuOptions
         s_isSSAAEnabled = SSAAScale != 1.0f;
 
         // FSAA is off while supersampling
-        s_isRestartRenderNeeded = s_isSSAAEnabled != wasEnabled && EngineInterface::GetVariableFloat(EngineInterface::GetClient(), "AntiAliasFSOverSample") != 0.0f;
+        s_isRestartRenderNeeded |= s_isSSAAEnabled != wasEnabled && EngineInterface::GetVariableFloat(EngineInterface::GetClient(), "AntiAliasFSOverSample") != 0.0f;
     }
 
     static void ApplyNoLODBias()
@@ -199,6 +215,8 @@ namespace MenuOptions
         {
             UpdateHUDScaling();
         }
+
+        ScreenDisplayHook::ResetScreenDisplay();
     }
 
     static void ApplyDisableLetterbox()
@@ -229,6 +247,7 @@ namespace MenuOptions
     {
         // Graphics
         { PAGE_GRAPHICS, "Graphics", "EnableDX12", &EnableDX12, L"DirectX 12", "IDS_HELP_DIRECTX_12", SWITCH, true, &ApplyEnableDX12 },
+        { PAGE_GRAPHICS, "Graphics", "OverrideMaxFPS", &OverrideMaxFPS, L"FPS Limiter", "IDS_HELP_FPS_LIMITER", { SLIDER, MIN_REFRESH_RATE - 1, DEFAULT_MAX_FPS, 1, 1.0f, 0.0f, &FPSLimiterText }, false, &ApplyOverrideMaxFPS },
         { PAGE_GRAPHICS, "Graphics", "HighResolutionReflections", &HighResolutionReflections, L"High Resolution Reflections", "IDS_HELP_HIGH_RESOLUTION_REFLECTIONS", SWITCH },
         { PAGE_GRAPHICS, "Graphics", "SSAAScale", &SSAAScale, L"Supersampling", "IDS_HELP_SUPERSAMPLING", { SLIDER, 100, 400, 25, 100.0f, 0.0f, &SSAAScaleText }, false, &ApplySSAAScale },
         { PAGE_GRAPHICS, "Graphics", "NoLODBias", &NoLODBias, L"Maximum Model Detail", "IDS_HELP_MAXIMUM_MODEL_DETAIL", SWITCH, false, &ApplyNoLODBias },
@@ -341,7 +360,7 @@ namespace MenuOptions
     static float PositionToValue(const Option& option)
     {
         // 0 = Disabled
-        if (option.setting.number == &CustomFOV && option.position == option.range.min)
+        if ((option.setting.number == &CustomFOV || option.setting.number == &OverrideMaxFPS) && option.position == option.range.min)
             return 0.0f;
 
         return option.position / option.range.scale + option.range.base;
