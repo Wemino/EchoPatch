@@ -2,6 +2,7 @@
 
 #include "../../Globals.cpp"
 #include "../../Addresses.cpp"
+#include "../Fixes/OptimizePerformance.cpp"
 #include "SSAAResolve.cpp"
 
 static int ssaaWidth = 0;
@@ -73,8 +74,9 @@ static int __stdcall StretchRect_Hook(int sourceTarget, const float* sourceRect,
     {
         g_State.isRenderingSSAAScene = false;
 
-        if (ResolveSSAAToScreen())
-            return 0;
+        int result = ResolveSSAAToScreen() ? 0 : StretchRect(sourceTarget, sourceRect, destTarget, destRect);
+        SwapPreviousFrame();
+        return result;
     }
 
     return StretchRect(sourceTarget, sourceRect, destTarget, destRect);

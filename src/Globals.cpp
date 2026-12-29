@@ -288,6 +288,7 @@ bool DisableRedundantHIDInit = false;
 bool HighFPSFixes = false;
 bool HavokPhysicsFix = false;
 bool OptimizeSaveSpeed = false;
+bool OptimizePerformance = false;
 bool FixNvidiaShadowCorruption = false;
 bool FixAspectRatioBlur = false;
 bool FastVRAMDetection = false;

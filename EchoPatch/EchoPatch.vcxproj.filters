@@ -344,6 +344,9 @@
     <ClInclude Include="..\src\Engine\Fixes\KeepRendererOnFocusLoss.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\OptimizePerformance.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\OptimizeSaveSpeed.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>

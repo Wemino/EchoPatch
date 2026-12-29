@@ -34,6 +34,19 @@ enum class Addr
 	// OptimizeSaveSpeed
 	SaveObjects,
 
+	// OptimizePerformance
+	RenderListRotate,
+	EffectBeginPassCall,
+	EffectCommitChangesCall1,
+	EffectCommitChangesCall2,
+	LoadWorldModel,
+	IntersectWorldModel,
+	DrawShadowVolumes,
+	DrawShadowBuffer,
+	IntersectLightBounds,
+	CopyPreviousFrame,
+	LightShadowBlur,
+
 	// FixNvidiaShadowCorruption
 	DrawMeshBatch,
 	RendererDevice,
@@ -236,6 +249,19 @@ namespace
 
 		// OptimizeSaveSpeed
 		/* SaveObjects                      */ {  0x5D7C0,      0x0,  0x81400,  0x82140 },
+
+		// OptimizePerformance
+		/* RenderListRotate                 */ { 0x10E470, 0x10E590, 0x1AEDD0, 0x1B04B0 },
+		/* EffectBeginPassCall              */ { 0x10FC23, 0x10FD43, 0x1B0B1B, 0x1B206B },
+		/* EffectCommitChangesCall1         */ { 0x10FDE4, 0x10FF04, 0x1B0CD8, 0x1B2259 },
+		/* EffectCommitChangesCall2         */ { 0x10FE00, 0x10FF20, 0x1B0CF3, 0x1B2274 },
+		/* LoadWorldModel                   */ {  0x7B280,  0x7B3A0,  0xAC0A0,  0xAD100 },
+		/* IntersectWorldModel              */ {  0x13CE0,  0x13E00,  0x1E230,  0x1E3E0 },
+		/* DrawShadowVolumes                */ { 0x1166F0, 0x116810, 0x1BB6B0, 0x1BD150 },
+		/* DrawShadowBuffer                 */ { 0x1101D0, 0x1102F0, 0x1B1600, 0x1B2B80 },
+		/* IntersectLightBounds             */ { 0x121A90, 0x121BB0, 0x1C8350, 0x1C9DF0 },
+		/* CopyPreviousFrame                */ {  0xFD640,  0xFD760, 0x196630, 0x197C60 },
+		/* LightShadowBlur                  */ { 0x16D5A4, 0x16D5A4, 0x212B74, 0x214B84 },
 
 		// FixNvidiaShadowCorruption
 		/* DrawMeshBatch                    */ { 0x1123C0, 0x1124E0, 0x1B5BB0, 0x1B7120 },

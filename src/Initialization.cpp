@@ -31,6 +31,7 @@
 #include "Engine/Fixes/HavokPhysicsFix.cpp"
 #include "Engine/Fixes/HighFPSFixes.cpp"
 #include "Engine/Fixes/KeepRendererOnFocusLoss.cpp"
+#include "Engine/Fixes/OptimizePerformance.cpp"
 #include "Engine/Fixes/OptimizeSaveSpeed.cpp"
 #include "Engine/Fixes/ReduceTextureMemory.cpp"
 #include "Engine/Fixes/SoundFixes.cpp"
@@ -62,6 +63,7 @@ static void ReadConfig()
     HighFPSFixes = IniHelper::ReadInteger("Fixes", "HighFPSFixes", 1) == 1;
     HavokPhysicsFix = IniHelper::ReadInteger("Fixes", "HavokPhysicsFix", 1) == 1;
     OptimizeSaveSpeed = IniHelper::ReadInteger("Fixes", "OptimizeSaveSpeed", 1) == 1;
+    OptimizePerformance = IniHelper::ReadInteger("Fixes", "OptimizePerformance", 1) == 1;
     FixNvidiaShadowCorruption = IniHelper::ReadInteger("Fixes", "FixNvidiaShadowCorruption", 1) == 1;
     FixAspectRatioBlur = IniHelper::ReadInteger("Fixes", "FixAspectRatioBlur", 1) == 1;
     FastVRAMDetection = IniHelper::ReadInteger("Fixes", "FastVRAMDetection", 1) == 1;
@@ -352,6 +354,7 @@ static void Init()
     ApplyHighFPSFixes();
     ApplyHavokPhysicsFix();
     ApplyOptimizeSaveSpeed();
+    ApplyOptimizePerformance();
     ApplyFixNvidiaShadowCorruption();
     ApplyFixTranslucentRendering();
     ApplyFixZFighting();

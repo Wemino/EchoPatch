@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../../Addresses.cpp"
 #include "../Client.cpp"
 
 // =====================
@@ -46,4 +47,11 @@ static void __fastcall Camera_UpdateRenderTarget_Hook(int thisPtr, int)
 	// The scene is rendered into this target until it's copied to the screen
 	g_State.ssaaRenderTarget = *(int*)(thisPtr + g_State.cameraRenderTargetOffset);
 	g_State.isRenderingSSAAScene = g_State.ssaaRenderTarget != 0;
+
+	// Only soft shadows need 'eRTO_DepthBufferTexture' and 'eRTO_ShadowBuffer'
+	if (OptimizePerformance && g_State.ssaaRenderTarget)
+	{
+		int& flags = *(int*)g_State.ssaaRenderTarget;
+		flags = *(int*)GetAddress(Addr::LightShadowBlur) != 0 ? flags | 0x300 : flags & ~0x300;
+	}
 }
