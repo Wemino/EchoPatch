@@ -189,8 +189,9 @@ namespace DX12
         const FormatInfo* format = GetFormatInfo(checkFormat);
         if (!format) return D3DERR_NOTAVAILABLE;
 
-        // sRGB, vertex textures and sampling depth buffers aren't implemented
-        if (usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE | D3DUSAGE_QUERY_VERTEXTEXTURE | D3DUSAGE_DMAP)) return D3DERR_NOTAVAILABLE;
+        // Displacement maps and sampling depth buffers aren't implemented
+        if (usage & D3DUSAGE_DMAP) return D3DERR_NOTAVAILABLE;
+        if ((usage & (D3DUSAGE_QUERY_SRGBREAD | D3DUSAGE_QUERY_SRGBWRITE)) && GetSrgbFormat(format->srv) == format->srv) return D3DERR_NOTAVAILABLE;
         if (format->isDepth && (resourceType != D3DRTYPE_SURFACE || !(usage & D3DUSAGE_DEPTHSTENCIL))) return D3DERR_NOTAVAILABLE;
         if ((usage & D3DUSAGE_DEPTHSTENCIL) && !format->isDepth) return D3DERR_NOTAVAILABLE;
         if ((usage & D3DUSAGE_RENDERTARGET) && (format->rtv == DXGI_FORMAT_UNKNOWN || resourceType == D3DRTYPE_VOLUMETEXTURE)) return D3DERR_NOTAVAILABLE;
@@ -262,8 +263,6 @@ namespace DX12
         return D3D_OK;
     }
 
-    // Reported as a Shader Model 2.0 card without its limits, the engine takes its D3D9 paths on new GPUs
-    // Paths that need Shader Model 3.0 stay off, the SSAA resolve of EchoPatch among them
     void Direct3D9::FillCaps(D3DCAPS9* caps)
     {
         memset(caps, 0, sizeof(*caps));
@@ -297,6 +296,7 @@ namespace DX12
         caps->TextureFilterCaps = filters;
         caps->CubeTextureFilterCaps = filters;
         caps->VolumeTextureFilterCaps = filters;
+        caps->VertexTextureFilterCaps = filters & ~(D3DPTFILTERCAPS_MINFANISOTROPIC | D3DPTFILTERCAPS_MAGFANISOTROPIC);
 
         DWORD addressing = D3DPTADDRESSCAPS_WRAP | D3DPTADDRESSCAPS_MIRROR | D3DPTADDRESSCAPS_CLAMP | D3DPTADDRESSCAPS_BORDER | D3DPTADDRESSCAPS_INDEPENDENTUV | D3DPTADDRESSCAPS_MIRRORONCE;
         caps->TextureAddressCaps = addressing;
@@ -331,9 +331,9 @@ namespace DX12
         caps->MaxVertexIndex = 0xFFFFFF;
         caps->MaxStreams = MaxStreams;
         caps->MaxStreamStride = 2048;
-        caps->VertexShaderVersion = D3DVS_VERSION(2, 0);
+        caps->VertexShaderVersion = D3DVS_VERSION(3, 0);
         caps->MaxVertexShaderConst = MaxVSConstants;
-        caps->PixelShaderVersion = D3DPS_VERSION(2, 0);
+        caps->PixelShaderVersion = D3DPS_VERSION(3, 0);
         caps->PixelShader1xMaxValue = 65504.0f;
         caps->DevCaps2 = D3DDEVCAPS2_STREAMOFFSET | D3DDEVCAPS2_VERTEXELEMENTSCANSHARESTREAMOFFSET;
         caps->MasterAdapterOrdinal = 0;
@@ -343,12 +343,17 @@ namespace DX12
             D3DDTCAPS_UDEC3 | D3DDTCAPS_DEC3N | D3DDTCAPS_FLOAT16_2 | D3DDTCAPS_FLOAT16_4;
         caps->NumSimultaneousRTs = MaxRenderTargets;
         caps->StretchRectFilterCaps = D3DPTFILTERCAPS_MINFPOINT | D3DPTFILTERCAPS_MAGFPOINT | D3DPTFILTERCAPS_MINFLINEAR | D3DPTFILTERCAPS_MAGFLINEAR;
-        caps->VS20Caps.NumTemps = 12;
-        caps->VS20Caps.StaticFlowControlDepth = 1;
-        caps->PS20Caps.NumTemps = 12;
-        caps->PS20Caps.NumInstructionSlots = 96;
+        caps->VS20Caps.DynamicFlowControlDepth = D3DVS20_MAX_DYNAMICFLOWCONTROLDEPTH;
+        caps->VS20Caps.NumTemps = D3DVS20_MAX_NUMTEMPS;
+        caps->VS20Caps.StaticFlowControlDepth = D3DVS20_MAX_STATICFLOWCONTROLDEPTH;
+        caps->PS20Caps.DynamicFlowControlDepth = D3DPS20_MAX_DYNAMICFLOWCONTROLDEPTH;
+        caps->PS20Caps.NumTemps = D3DPS20_MAX_NUMTEMPS;
+        caps->PS20Caps.StaticFlowControlDepth = D3DPS20_MAX_STATICFLOWCONTROLDEPTH;
+        caps->PS20Caps.NumInstructionSlots = D3DPS20_MAX_NUMINSTRUCTIONSLOTS;
         caps->MaxVShaderInstructionsExecuted = 65535;
-        caps->MaxPShaderInstructionsExecuted = 96;
+        caps->MaxPShaderInstructionsExecuted = 65535;
+        caps->MaxVertexShader30InstructionSlots = D3DMAX30SHADERINSTRUCTIONS;
+        caps->MaxPixelShader30InstructionSlots = D3DMAX30SHADERINSTRUCTIONS;
     }
 
     HMONITOR STDMETHODCALLTYPE Direct3D9::GetAdapterMonitor(UINT adapter)

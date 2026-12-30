@@ -69,6 +69,11 @@ namespace DX12
         }
     }
 
+    static D3D12_CPU_DESCRIPTOR_HANDLE NullSrv(UINT declaredType)
+    {
+        return declaredType == 3 ? g_Core->nullSrvCube : declaredType == 4 ? g_Core->nullSrv3D : g_Core->nullSrv2D;
+    }
+
     static UINT TextureTypeOf(Image* image)
     {
         if (!image) return 2;
@@ -2146,6 +2151,8 @@ namespace DX12
         list->SetGraphicsRootConstantBufferView(ROOT_FF_CONSTANTS, upload.gpu);
         list->SetGraphicsRootDescriptorTable(ROOT_PS_TEXTURES, textureTable);
         list->SetGraphicsRootDescriptorTable(ROOT_PS_SAMPLERS, samplerTable);
+        list->SetGraphicsRootDescriptorTable(ROOT_VS_TEXTURES, textureTable);
+        list->SetGraphicsRootDescriptorTable(ROOT_VS_SAMPLERS, samplerTable);
 
         list->OMSetRenderTargets(1, &view, FALSE, nullptr);
 
@@ -2178,7 +2185,7 @@ namespace DX12
         for (UINT i = 1; isDrawn && i < image->levels; i++)
         {
             barrier.Transition.Subresource = i;
-            barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+            barrier.Transition.StateBefore = image->gpu.state;
             barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
             g_Core->list->ResourceBarrier(1, &barrier);
 
@@ -2208,7 +2215,6 @@ namespace DX12
         return DrawBlit(image, dest->image.get(), dest->Subresource(), area, g_Core->ResolvePixelShader(), constants, false);
     }
 
-    // Resolves SSAAScale, its Direct3D 9 shaders need Shader Model 3.0 and DX12 mode doesn't report it
     bool ResolveSupersampling(IDirect3DDevice9* device, IDirect3DTexture9* source, IDirect3DSurface9* dest)
     {
         if (!g_Core || !IsSessionDevice(device) || !source || !dest) return false;
@@ -2379,7 +2385,7 @@ namespace DX12
 
                 bool isWhole = isWholeSurface(target);
                 g_Core->Transition(target->image->gpu, D3D12_RESOURCE_STATE_RENDER_TARGET);
-                list->ClearRenderTargetView(target->image->GetView(target->Subresource()), value, isWhole ? 0 : (UINT)areas.size(), isWhole ? nullptr : areas.data());
+                list->ClearRenderTargetView(target->image->GetView(target->Subresource(), state.renderStates[D3DRS_SRGBWRITEENABLE] != 0), value, isWhole ? 0 : (UINT)areas.size(), isWhole ? nullptr : areas.data());
             }
         }
 
@@ -2563,7 +2569,7 @@ namespace DX12
         if (!recording && state.renderStates[type] != value)
         {
             m_drawStateDirty = true;
-            if (type == D3DRS_SCISSORTESTENABLE)
+            if (type == D3DRS_SCISSORTESTENABLE || type == D3DRS_SRGBWRITEENABLE)
             {
                 m_targetsDirty = true;
             }
@@ -2628,28 +2634,36 @@ namespace DX12
         return D3D_OK;
     }
 
+    static DWORD TextureSlot(DWORD stage)
+    {
+        if (stage < MaxSamplers) return stage;
+
+        return stage >= D3DVERTEXTEXTURESAMPLER0 && stage <= D3DVERTEXTEXTURESAMPLER3 ? stage - D3DVERTEXTEXTURESAMPLER0 + MaxSamplers : TextureSlotCount;
+    }
+
     HRESULT STDMETHODCALLTYPE Device9::GetTexture(DWORD stage, IDirect3DBaseTexture9** texture)
     {
         if (!texture) return D3DERR_INVALIDCALL;
 
-        *texture = stage < MaxSamplers ? state.textures[stage] : nullptr;
+        DWORD slot = TextureSlot(stage);
+        *texture = slot < TextureSlotCount ? state.textures[slot] : nullptr;
         if (*texture) (*texture)->AddRef();
         return D3D_OK;
     }
 
-    // Vertex texture samplers and the displacement map sampler are not supported, their calls are ignored
     HRESULT STDMETHODCALLTYPE Device9::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
     {
-        if (stage >= MaxSamplers) return D3D_OK;
+        DWORD slot = TextureSlot(stage);
+        if (slot >= TextureSlotCount) return D3D_OK;
 
         if (recording)
         {
-            ReplaceReference(recording->state.textures[stage], texture);
-            recording->mask.textures.set(stage);
+            ReplaceReference(recording->state.textures[slot], texture);
+            recording->mask.textures.set(slot);
             return D3D_OK;
         }
 
-        SetTextureInternal(stage, texture);
+        SetTextureInternal(slot, texture);
         return D3D_OK;
     }
 
@@ -2697,31 +2711,37 @@ namespace DX12
     {
         if (!value || (UINT)type >= 14) return D3DERR_INVALIDCALL;
 
-        *value = sampler < MaxSamplers ? state.samplerStates[sampler][type] : 0;
+        DWORD slot = TextureSlot(sampler);
+        *value = slot < TextureSlotCount ? state.samplerStates[slot][type] : 0;
         return D3D_OK;
     }
 
-    // FEAR's state blocks set the same sampler states around most draws, only a change rebuilds samplers
     HRESULT STDMETHODCALLTYPE Device9::SetSamplerState(DWORD sampler, D3DSAMPLERSTATETYPE type, DWORD value)
     {
         if ((UINT)type >= 14) return D3DERR_INVALIDCALL;
-        if (sampler >= MaxSamplers) return D3D_OK;
+
+        DWORD slot = TextureSlot(sampler);
+        if (slot >= TextureSlotCount) return D3D_OK;
 
         if (recording)
         {
-            recording->state.samplerStates[sampler][type] = value;
-            recording->mask.samplerStates.set(sampler * 14 + type);
+            recording->state.samplerStates[slot][type] = value;
+            recording->mask.samplerStates.set(slot * 14 + type);
             return D3D_OK;
         }
 
-        DWORD& current = state.samplerStates[sampler][type];
+        SetSamplerStateInternal(slot, type, value);
+        return D3D_OK;
+    }
+
+    void Device9::SetSamplerStateInternal(DWORD slot, UINT type, DWORD value)
+    {
+        DWORD& current = state.samplerStates[slot][type];
         if (current != value)
         {
             current = value;
-            m_samplersDirty = true;
+            (type == D3DSAMP_SRGBTEXTURE ? m_texturesDirty : m_samplersDirty) = true;
         }
-
-        return D3D_OK;
     }
 
     HRESULT STDMETHODCALLTYPE Device9::ValidateDevice(DWORD* passes)
@@ -3239,7 +3259,7 @@ namespace DX12
             ts[D3DTSS_RESULTARG] = D3DTA_CURRENT;
         }
 
-        for (UINT sampler = 0; sampler < MaxSamplers; sampler++)
+        for (UINT sampler = 0; sampler < TextureSlotCount; sampler++)
         {
             DWORD* ss = state.samplerStates[sampler];
             ss[D3DSAMP_ADDRESSU] = D3DTADDRESS_WRAP;
@@ -3518,7 +3538,8 @@ namespace DX12
         key.renderTargetCount = (UINT8)targetCount;
         for (UINT i = 0; i < targetCount; i++)
         {
-            key.renderTargetFormats[i] = (UINT8)m_renderTargets[i]->image->format->rtv;
+            DXGI_FORMAT format = m_renderTargets[i]->image->format->rtv;
+            key.renderTargetFormats[i] = (UINT8)(rs[D3DRS_SRGBWRITEENABLE] ? GetSrgbFormat(format) : format);
             key.writeMask[i] = (UINT8)((i == 0 ? rs[D3DRS_COLORWRITEENABLE] : rs[D3DRS_COLORWRITEENABLE1 + i - 1]) & 0xF);
         }
 
@@ -3782,6 +3803,14 @@ namespace DX12
         }
 
         // Descriptor tables come first, a full sampler heap waits for the GPU and starts a new command list
+        UINT vertexSamplerMask = vertexShader ? vertexShader->decoded.samplerMask & ((1u << MaxVertexSamplers) - 1) : 0;
+        D3D12_GPU_DESCRIPTOR_HANDLE vertexSamplerTable = {};
+        if (vertexSamplerMask)
+        {
+            vertexSamplerTable = GetVertexSamplerTable(vertexSamplerMask);
+        }
+
+        UINT64 vertexSamplerGeneration = g_Core->samplerGeneration;
         UINT samplerMask = pixelShader ? pixelShader->decoded.samplerMask : 0x3;
         if (m_samplersDirty || samplerMask != m_lastSamplerMask || m_lastSamplerGeneration != g_Core->samplerGeneration)
         {
@@ -3802,8 +3831,26 @@ namespace DX12
             m_samplersDirty = false;
         }
 
+        // The pixel samplers can start the other half of the heap
+        if (vertexSamplerMask && vertexSamplerGeneration != g_Core->samplerGeneration)
+        {
+            vertexSamplerTable = GetVertexSamplerTable(vertexSamplerMask);
+        }
+
         D3D12_GPU_DESCRIPTOR_HANDLE samplerTable = m_lastSamplerTable;
         UINT64 allocationFence = g_Core->PendingFence();
+
+        D3D12_GPU_DESCRIPTOR_HANDLE vertexTextureTable = {};
+        if (vertexSamplerMask)
+        {
+            D3D12_CPU_DESCRIPTOR_HANDLE vertexTextures[MaxSamplers];
+            for (UINT i = 0; i < MaxSamplers; i++)
+            {
+                vertexTextures[i] = (vertexSamplerMask & (1u << i)) ? PrepareTexture(MaxSamplers + i, vertexShader->decoded.samplerTypes[i], targetCount, D3D12_RESOURCE_STATE_ALL_SHADER_RESOURCE) : g_Core->nullSrv2D;
+            }
+
+            vertexTextureTable = GetTextureTable(vertexTextures);
+        }
 
         // Images only change state in barriers, with none since the last draw the bound ones stay readable
         bool texturesChanged = m_texturesDirty || psId != m_lastTextureShader || g_Core->transitions != m_lastTransitions || m_textureFence != g_Core->PendingFence();
@@ -3826,26 +3873,7 @@ namespace DX12
                 declaredType = pixelShader->decoded.samplerTypes[i] ? pixelShader->decoded.samplerTypes[i] : boundTypes[i];
             }
 
-            // A texture that is also a render target of this draw is undefined in D3D9 and invalid in D3D12
-            Image* image = (samplerMask & (1u << i)) ? GetTextureImage(state.textures[i]) : nullptr;
-            bool isUsable = image && image->hasSrv && TextureTypeOf(image) == declaredType;
-            for (UINT t = 0; isUsable && t < targetCount; t++)
-            {
-                if (m_renderTargets[t]->image.get() == image)
-                {
-                    isUsable = false;
-                }
-            }
-
-            if (isUsable)
-            {
-                g_Core->Transition(image->gpu, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-                textures[i] = image->srv;
-            }
-            else
-            {
-                textures[i] = declaredType == 3 ? g_Core->nullSrvCube : declaredType == 4 ? g_Core->nullSrv3D : g_Core->nullSrv2D;
-            }
+            textures[i] = (samplerMask & (1u << i)) ? PrepareTexture(i, declaredType, targetCount, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE) : NullSrv(declaredType);
         }
 
         if (texturesChanged)
@@ -4072,6 +4100,25 @@ namespace DX12
             m_bound.samplers = samplerTable;
         }
 
+        // GPUs of resource binding tier 1 need every table of the root signature set
+        if (!vertexSamplerMask && m_bound.vertexTextures.ptr == UINT64_MAX)
+        {
+            vertexTextureTable = textureTable;
+            vertexSamplerTable = samplerTable;
+        }
+
+        if (vertexTextureTable.ptr && m_bound.vertexTextures.ptr != vertexTextureTable.ptr)
+        {
+            list->SetGraphicsRootDescriptorTable(ROOT_VS_TEXTURES, vertexTextureTable);
+            m_bound.vertexTextures = vertexTextureTable;
+        }
+
+        if (vertexSamplerTable.ptr && m_bound.vertexSamplers.ptr != vertexSamplerTable.ptr)
+        {
+            list->SetGraphicsRootDescriptorTable(ROOT_VS_SAMPLERS, vertexSamplerTable);
+            m_bound.vertexSamplers = vertexSamplerTable;
+        }
+
         if (m_targetsDirty)
         {
             BindRenderTargets(targetCount, depth);
@@ -4188,7 +4235,7 @@ namespace DX12
         D3D12_CPU_DESCRIPTOR_HANDLE views[MaxRenderTargets];
         for (UINT i = 0; i < targetCount; i++)
         {
-            views[i] = m_renderTargets[i]->image->GetView(m_renderTargets[i]->Subresource());
+            views[i] = m_renderTargets[i]->image->GetView(m_renderTargets[i]->Subresource(), state.renderStates[D3DRS_SRGBWRITEENABLE] != 0);
         }
 
         D3D12_CPU_DESCRIPTOR_HANDLE depthView = {};
@@ -4240,6 +4287,36 @@ namespace DX12
             list->RSSetScissorRects(1, &rect);
             m_bound.scissor = rect;
         }
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE Device9::PrepareTexture(UINT slot, UINT declaredType, UINT targetCount, D3D12_RESOURCE_STATES resourceState)
+    {
+        // A texture that is also a render target of this draw is undefined in D3D9 and invalid in D3D12
+        Image* image = GetTextureImage(state.textures[slot]);
+        bool isUsable = image && image->hasSrv && TextureTypeOf(image) == declaredType;
+        for (UINT t = 0; isUsable && t < targetCount; t++)
+        {
+            if (m_renderTargets[t]->image.get() == image)
+            {
+                isUsable = false;
+            }
+        }
+
+        if (!isUsable) return NullSrv(declaredType);
+
+        g_Core->Transition(image->gpu, resourceState);
+        return image->GetSrv(state.samplerStates[slot][D3DSAMP_SRGBTEXTURE] != 0);
+    }
+
+    D3D12_GPU_DESCRIPTOR_HANDLE Device9::GetVertexSamplerTable(UINT samplerMask)
+    {
+        D3D12_SAMPLER_DESC samplers[MaxSamplers];
+        for (UINT i = 0; i < MaxSamplers; i++)
+        {
+            samplers[i] = (samplerMask & (1u << i)) ? BuildSampler(MaxSamplers + i) : DefaultSampler();
+        }
+
+        return g_Core->GetSamplerTable(samplers, MaxSamplers);
     }
 
     // Shader-visible descriptors belong to a command list, a table is only reused in the list it was made in

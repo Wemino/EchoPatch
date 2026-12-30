@@ -316,6 +316,21 @@ namespace DX12
         return nullptr;
     }
 
+    DXGI_FORMAT GetSrgbFormat(DXGI_FORMAT format)
+    {
+        if (!g_Core->isSrgbSupported) return format;
+
+        switch (format)
+        {
+            case DXGI_FORMAT_B8G8R8A8_UNORM: return DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+            case DXGI_FORMAT_R8G8B8A8_UNORM: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+            case DXGI_FORMAT_BC1_UNORM: return DXGI_FORMAT_BC1_UNORM_SRGB;
+            case DXGI_FORMAT_BC2_UNORM: return DXGI_FORMAT_BC2_UNORM_SRGB;
+            case DXGI_FORMAT_BC3_UNORM: return DXGI_FORMAT_BC3_UNORM_SRGB;
+            default: return format;
+        }
+    }
+
     // ========================
     // Modules
     // ========================
@@ -762,6 +777,10 @@ namespace DX12
             && SUCCEEDED(list->QueryInterface(__uuidof(ID3D12GraphicsCommandList1), reinterpret_cast<void**>(&list1)));
         Log("Depth bounds test %s", isDepthBoundsSupported ? "supported, the lights of FEAR use it" : "not supported");
 
+        // Without it a texture only takes views of its own format
+        D3D12_FEATURE_DATA_D3D12_OPTIONS3 options3 = {};
+        isSrgbSupported = SUCCEEDED(device->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS3, &options3, sizeof(options3))) && options3.CastingFullyTypedFormatSupported;
+
         return true;
     }
 
@@ -769,6 +788,8 @@ namespace DX12
     {
         D3D12_DESCRIPTOR_RANGE srvRange = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, MaxSamplers, 0, 0, 0 };
         D3D12_DESCRIPTOR_RANGE samplerRange = { D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, MaxSamplers, 0, 0, 0 };
+        D3D12_DESCRIPTOR_RANGE vertexSrvRange = { D3D12_DESCRIPTOR_RANGE_TYPE_SRV, MaxVertexSamplers, 0, 0, 0 };
+        D3D12_DESCRIPTOR_RANGE vertexSamplerRange = { D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER, MaxVertexSamplers, 0, 0, 0 };
 
         D3D12_ROOT_PARAMETER parameters[ROOT_COUNT] = {};
         parameters[ROOT_VS_CONSTANTS].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
@@ -788,6 +809,14 @@ namespace DX12
         parameters[ROOT_PS_SAMPLERS].DescriptorTable.NumDescriptorRanges = 1;
         parameters[ROOT_PS_SAMPLERS].DescriptorTable.pDescriptorRanges = &samplerRange;
         parameters[ROOT_PS_SAMPLERS].ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        parameters[ROOT_VS_TEXTURES].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        parameters[ROOT_VS_TEXTURES].DescriptorTable.NumDescriptorRanges = 1;
+        parameters[ROOT_VS_TEXTURES].DescriptorTable.pDescriptorRanges = &vertexSrvRange;
+        parameters[ROOT_VS_TEXTURES].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
+        parameters[ROOT_VS_SAMPLERS].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        parameters[ROOT_VS_SAMPLERS].DescriptorTable.NumDescriptorRanges = 1;
+        parameters[ROOT_VS_SAMPLERS].DescriptorTable.pDescriptorRanges = &vertexSamplerRange;
+        parameters[ROOT_VS_SAMPLERS].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
 
         D3D12_ROOT_SIGNATURE_DESC desc = {};
         desc.NumParameters = ROOT_COUNT;
@@ -1548,6 +1577,8 @@ namespace DX12
         m_isListEmpty = false;
         if (!resource.resource || resource.state == state) return;
 
+        if (state == D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE && (resource.state & state)) return;
+
         D3D12_RESOURCE_BARRIER barrier = {};
         barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         barrier.Transition.pResource = resource.resource;
@@ -1626,9 +1657,9 @@ namespace DX12
     // ========================
 
     static constexpr uint32_t ShaderCacheMagic = 0x58445045;
-    static constexpr uint32_t ShaderCacheVersion = 4;
+    static constexpr uint32_t ShaderCacheVersion = 5;
     static constexpr uint32_t PipelineCacheMagic = 0x4C504545;
-    static constexpr uint32_t PipelineCacheVersion = 6;
+    static constexpr uint32_t PipelineCacheVersion = 7;
 
     static UINT64 HashBytes(const void* data, size_t size)
     {
@@ -2522,7 +2553,8 @@ namespace DX12
         std::vector<PipelineKey> keys;
         for (const auto& [name, recordedKey] : m_recordedPipelines)
         {
-            if (recordedKey.renderTargetFormats[0] != DXGI_FORMAT_B8G8R8A8_UNORM || (recordedKey.depthFormat && recordedKey.depthFormat != depthFormat)) continue;
+            UINT8 format = recordedKey.renderTargetFormats[0];
+            if ((format != DXGI_FORMAT_B8G8R8A8_UNORM && format != DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) || (recordedKey.depthFormat && recordedKey.depthFormat != depthFormat)) continue;
 
             PipelineKey key = recordedKey;
             key.sampleCount = (UINT8)samples;

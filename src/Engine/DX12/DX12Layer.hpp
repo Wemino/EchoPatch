@@ -48,6 +48,10 @@ namespace DX12
     // ========================
 
     constexpr UINT MaxSamplers = 16;
+    constexpr UINT MaxVertexSamplers = 4;
+
+    // The vertex texture samplers follow the pixel samplers in the device state
+    constexpr UINT TextureSlotCount = MaxSamplers + MaxVertexSamplers;
     constexpr UINT MaxStreams = 16;
     constexpr UINT MaxRenderTargets = 4;
     constexpr UINT MaxVSConstants = 256;
@@ -74,6 +78,8 @@ namespace DX12
         ROOT_FF_CONSTANTS,
         ROOT_PS_TEXTURES,
         ROOT_PS_SAMPLERS,
+        ROOT_VS_TEXTURES,
+        ROOT_VS_SAMPLERS,
         ROOT_COUNT
     };
 
@@ -97,6 +103,7 @@ namespace DX12
 
     const FormatInfo* GetFormatInfo(D3DFORMAT format);
     bool CanGenerateMips(const FormatInfo* format);
+    DXGI_FORMAT GetSrgbFormat(DXGI_FORMAT format);
 
     // ========================
     // Shader Translation
@@ -145,10 +152,10 @@ namespace DX12
 
         UINT samplerTypes[MaxSamplers] = {};
         UINT samplerMask = 0;
-        struct Input { UINT reg, usage, index; };
+        struct Input { UINT reg, usage, index, mask; };
 
-        // Vertex shader inputs declared by dcl
-        std::vector<Input> inputs;
+        // Inputs of vertex shaders and ps_3_0 and outputs of vs_3_0 declared by dcl
+        std::vector<Input> inputs, outputs;
 
         UINT64 hash = 0;
         std::string error;
@@ -281,6 +288,7 @@ namespace DX12
         ID3D12RootSignature* rootSignature = nullptr;
         bool isTearingSupported = false;
         bool isDepthBoundsSupported = false;
+        bool isSrgbSupported = false;
         std::recursive_mutex mutex;
 
         // One command list is always open, Submit executes it and opens the next
@@ -581,6 +589,7 @@ namespace DX12
         std::vector<UINT> cpuOffsets;
 
         D3D12_CPU_DESCRIPTOR_HANDLE srv = {};
+        D3D12_CPU_DESCRIPTOR_HANDLE srgbSrv = {};
         bool hasSrv = false;
 
         // RTV or DSV of each subresource, created on first use
@@ -611,7 +620,9 @@ namespace DX12
         UINT Subresource(UINT level, UINT face) const { return level + face * levels; }
         bool IsRenderTarget() const { return (usage & D3DUSAGE_RENDERTARGET) != 0; }
         bool IsDepthStencil() const { return (usage & D3DUSAGE_DEPTHSTENCIL) != 0; }
-        D3D12_CPU_DESCRIPTOR_HANDLE GetView(UINT subresource);
+        D3D12_CPU_DESCRIPTOR_HANDLE CreateSrv(DXGI_FORMAT viewFormat);
+        D3D12_CPU_DESCRIPTOR_HANDLE GetSrv(bool isSrgb);
+        D3D12_CPU_DESCRIPTOR_HANDLE GetView(UINT subresource, bool isSrgb = false);
         D3D12_CPU_DESCRIPTOR_HANDLE GetLevelSrv(UINT level);
         void MarkMipsStale();
         HRESULT Lock(UINT subresource, D3DLOCKED_RECT* locked, const RECT* rect, DWORD flags);
@@ -921,9 +932,9 @@ namespace DX12
     struct DeviceState
     {
         DWORD renderStates[256];
-        DWORD samplerStates[MaxSamplers][14];
+        DWORD samplerStates[TextureSlotCount][14];
         DWORD stageStates[MaxTextureStages][33];
-        IDirect3DBaseTexture9* textures[MaxSamplers];
+        IDirect3DBaseTexture9* textures[TextureSlotCount];
         VertexShader9* vertexShader;
         PixelShader9* pixelShader;
         VertexDeclaration9* declaration;
@@ -945,9 +956,9 @@ namespace DX12
     struct StateMask
     {
         std::bitset<256> renderStates;
-        std::bitset<MaxSamplers * 14> samplerStates;
+        std::bitset<TextureSlotCount * 14> samplerStates;
         std::bitset<MaxTextureStages * 33> stageStates;
-        std::bitset<MaxSamplers> textures;
+        std::bitset<TextureSlotCount> textures;
         std::bitset<MaxVSConstants> vsConstants;
         std::bitset<MaxPSConstants> psConstants;
         std::bitset<16> vsConstantsI, psConstantsI, vsConstantsB, psConstantsB;
@@ -1140,6 +1151,7 @@ namespace DX12
         Direct3D9* d3d;
         VertexDeclaration9* GetFVFDeclaration(DWORD fvf);
         void SetTextureInternal(DWORD stage, IDirect3DBaseTexture9* texture);
+        void SetSamplerStateInternal(DWORD slot, UINT type, DWORD value);
         void ReleaseStateReferences();
 
         bool ResolveSupersampling(Texture9* source, Surface9* dest);
@@ -1181,6 +1193,8 @@ namespace DX12
         void FillFixedFunctionConstants(FixedFunctionConstants& constants, VertexDeclaration9* declaration);
         void BindRenderTargets(UINT targetCount, Surface9* depth);
         D3D12_GPU_DESCRIPTOR_HANDLE GetTextureTable(const D3D12_CPU_DESCRIPTOR_HANDLE* textures);
+        D3D12_CPU_DESCRIPTOR_HANDLE PrepareTexture(UINT slot, UINT declaredType, UINT targetCount, D3D12_RESOURCE_STATES resourceState);
+        D3D12_GPU_DESCRIPTOR_HANDLE GetVertexSamplerTable(UINT samplerMask);
         D3D12_SAMPLER_DESC BuildSampler(UINT sampler);
         D3D12_GPU_VIRTUAL_ADDRESS UploadExtraConstants(const DecodedShader& decoded, const float (*constants)[4], const int (*integers)[4], const BOOL* booleans);
         Image* GetResolveImage(Image* source);
@@ -1322,7 +1336,7 @@ namespace DX12
         {
             ID3D12PipelineState* pipeline;
             D3D12_GPU_VIRTUAL_ADDRESS constants[ROOT_PS_TEXTURES];
-            D3D12_GPU_DESCRIPTOR_HANDLE textures, samplers;
+            D3D12_GPU_DESCRIPTOR_HANDLE textures, samplers, vertexTextures, vertexSamplers;
             UINT targetCount;
             D3D12_CPU_DESCRIPTOR_HANDLE targets[MaxRenderTargets], depth;
             D3D12_VIEWPORT viewport;

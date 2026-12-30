@@ -9,7 +9,7 @@ namespace DX12
     // Shader Translation
     // ========================
 
-    // Shader Model 1.1 to 2.0 bytecode is translated to Shader Model 5.0 HLSL
+    // Shader Model 1.1 to 3.0 bytecode is translated to Shader Model 5.0 HLSL
     // Every shader shares one interstage layout, D3D12 links the stages by register and D3D9 by semantic
     enum RegisterType : UINT
     {
@@ -135,7 +135,7 @@ namespace DX12
 
         out.hash = hash;
 
-        if (out.major > 2 || (!out.isVertexShader && out.major < 1))
+        if (out.major > 3 || (!out.isVertexShader && out.major < 1))
         {
             char text[64];
             snprintf(text, sizeof(text), "unsupported shader model %s_%u_%u", out.isVertexShader ? "vs" : "ps", out.major, out.minor);
@@ -156,6 +156,12 @@ namespace DX12
                 tableConstant = std::max(tableConstant, LastTableConstant(copy.data() + i + 1, length));
                 i += 1 + ((token >> 16) & 0x7FFF);
                 continue;
+            }
+
+            if (token & 0x10000000)
+            {
+                out.error = "predicated instruction not supported";
+                return false;
             }
 
             UINT dstOperands, srcOperands;
@@ -224,6 +230,11 @@ namespace DX12
                 {
                     decodeDst(params[0]);
                     k = 1;
+                    if (out.major == 3 && ((params[0] >> 13) & 1))
+                    {
+                        out.error = "relative destination not supported";
+                        return false;
+                    }
                 }
 
                 while (k < operands && ins.srcCount < 4)
@@ -282,9 +293,13 @@ namespace DX12
                     out.samplerTypes[ins.dstNum] = ins.dclTexType;
                     out.samplerMask |= 1u << ins.dstNum;
                 }
-                else if (out.isVertexShader && ins.dstType == REG_INPUT)
+                else if (ins.dstType == REG_INPUT && (out.isVertexShader || out.major == 3))
                 {
-                    out.inputs.push_back({ ins.dstNum, ins.dclUsage, ins.dclIndex });
+                    out.inputs.push_back({ ins.dstNum, ins.dclUsage, ins.dclIndex, ins.dstMask });
+                }
+                else if (out.isVertexShader && ins.dstType == REG_TEXCRDOUT)
+                {
+                    out.outputs.push_back({ ins.dstNum, ins.dclUsage, ins.dclIndex, ins.dstMask });
                 }
 
                 continue;
@@ -380,14 +395,20 @@ namespace DX12
         "    float4 t6 : TEXCOORD6;\n"
         "    float4 t7 : TEXCOORD7;\n"
         "    float4 eye : TEXCOORD8;\n"
+        "#ifdef D3D9_COORDINATES_8_9\n"
+        "    float4 t8 : TEXCOORD9;\n"
+        "    float4 t9 : TEXCOORD10;\n"
+        "#endif\n"
         "};\n"
         "float4 d3d9_cmp(float4 a, float4 b, float4 c) { return float4(a.x >= 0 ? b.x : c.x, a.y >= 0 ? b.y : c.y, a.z >= 0 ? b.z : c.z, a.w >= 0 ? b.w : c.w); }\n"
         "float4 d3d9_cnd(float4 a, float4 b, float4 c) { return float4(a.x > 0.5 ? b.x : c.x, a.y > 0.5 ? b.y : c.y, a.z > 0.5 ? b.z : c.z, a.w > 0.5 ? b.w : c.w); }\n"
         "float4 d3d9_lit(float4 s) { float d = max(s.x, 0.0); float sp = (s.x > 0.0 && s.y > 0.0) ? pow(s.y, clamp(s.w, -127.9961, 127.9961)) : 0.0; return float4(1.0, d, sp, 1.0); }\n"
         "void d3d9_finish_vertex(inout INTERSTAGE o)\n"
         "{\n"
+        "#ifndef D3D9_SHADER_MODEL_3\n"
         "    o.d0 = saturate(o.d0);\n"
         "    o.d1 = saturate(o.d1);\n"
+        "#endif\n"
         "    o.eye = o.pos;\n"
         // D3D12 pixel centers are half a pixel further than in D3D9
         // Moving the viewport instead leaves samples of the first row and column empty
@@ -412,11 +433,14 @@ namespace DX12
         "    bool passed = f == 8 || (f == 2 && a < r) || (f == 3 && a == r) || (f == 4 && a <= r) || (f == 5 && a > r) || (f == 6 && a != r) || (f == 7 && a >= r);\n"
         "    if (!passed) discard;\n"
         "#endif\n"
+        // ps_3_0 has no fixed-function fog
+        "#ifndef D3D9_SHADER_MODEL_3\n"
         "    if (ff_fog.x != 0)\n"
         "    {\n"
         "        float f = saturate((ff_fog.z - i.eye.w) * ff_fog.w);\n"
         "        color.rgb = lerp(ff_fogColor.rgb, color.rgb, f);\n"
         "    }\n"
+        "#endif\n"
         "    return color;\n"
         "}\n";
 
@@ -424,6 +448,29 @@ namespace DX12
     {
         static const char* const names[] = { "POSITION", "BLENDWEIGHT", "BLENDINDICES", "NORMAL", "PSIZE", "TEXCOORD", "TANGENT", "BINORMAL", "TESSFACTOR", "POSITIONT", "COLOR", "FOG", "DEPTH", "SAMPLE" };
         return usage < 14 ? names[usage] : "TEXCOORD";
+    }
+
+    static std::string InterstageMember(const DecodedShader::Input& input)
+    {
+        if (input.usage == D3DDECLUSAGE_POSITION && input.index == 0) return "pos";
+        if (input.usage == D3DDECLUSAGE_COLOR && input.index < 2) return "d" + std::to_string(input.index);
+        if (input.usage == D3DDECLUSAGE_TEXCOORD && input.index < 10) return "t" + std::to_string(input.index);
+
+        return "";
+    }
+
+    static std::string MaskText(UINT mask)
+    {
+        std::string text;
+        for (UINT c = 0; c < 4; c++)
+        {
+            if (mask & (1u << c))
+            {
+                text += "xyzw"[c];
+            }
+        }
+
+        return text;
     }
 
     class Emitter
@@ -465,7 +512,7 @@ namespace DX12
                 // The first ret ends the main program or a subroutine, the subroutines follow the main program
                 if (op == 28 || op == 30) break;
 
-                if ((op >= 25 && op <= 29) || (op >= 38 && op <= 43 && op != 41))
+                if ((op >= 25 && op <= 29) || (op >= 38 && op <= 45))
                 {
                     if (!FlowControl(ins, body)) return false;
                     continue;
@@ -508,22 +555,22 @@ namespace DX12
                     case 3: expr = "(" + args[0] + " - " + args[1] + ")"; break;
                     case 4: expr = "(" + args[0] + " * " + args[1] + " + " + args[2] + ")"; break;
                     case 5: expr = "(" + args[0] + " * " + args[1] + ")"; break;
-                    case 6: expr = "(1.0 / (" + args[0] + ").xxxx)"; break;
-                    case 7: expr = "rsqrt(abs((" + args[0] + ").xxxx))"; break;
+                    case 6: expr = Finite("(1.0 / (" + args[0] + ").xxxx)"); break;
+                    case 7: expr = InverseRoot("abs((" + args[0] + ").xxxx)"); break;
                     case 8: expr = "dot((" + args[0] + ").xyz, (" + args[1] + ").xyz).xxxx"; break;
                     case 9: expr = "dot(" + args[0] + ", " + args[1] + ").xxxx"; break;
                     case 10: expr = "min(" + args[0] + ", " + args[1] + ")"; break;
                     case 11: expr = "max(" + args[0] + ", " + args[1] + ")"; break;
                     case 12: expr = "(1.0 - step(" + args[1] + ", " + args[0] + "))"; break;
                     case 13: expr = "step(" + args[1] + ", " + args[0] + ")"; break;
-                    case 14: expr = "exp2((" + args[0] + ").xxxx)"; break;
-                    case 15: expr = "log2(abs((" + args[0] + ").xxxx))"; break;
+                    case 14: expr = Finite("exp2((" + args[0] + ").xxxx)"); break;
+                    case 15: expr = Finite("log2(abs((" + args[0] + ").xxxx))"); break;
 
                     // expp of vs_1_x writes 2^floor, the fraction, 2^x and 1
                     case 78:
                     {
                         std::string s = "(" + args[0] + ").x";
-                        expr = m_shader.major == 1 ? "float4(exp2(floor(" + s + ")), frac(" + s + "), exp2(" + s + "), 1.0)" : "exp2((" + args[0] + ").xxxx)";
+                        expr = m_shader.major == 1 ? "float4(exp2(floor(" + s + ")), frac(" + s + "), exp2(" + s + "), 1.0)" : Finite("exp2((" + args[0] + ").xxxx)");
                         break;
                     }
 
@@ -533,7 +580,7 @@ namespace DX12
                     {
                         std::string s = "abs((" + args[0] + ").x)";
                         expr = m_shader.major == 1 ? "(" + s + " == 0.0 ? float4(-3.402823466e+38, 1.0, -3.402823466e+38, 1.0) : float4(floor(log2(" + s + ")), " + s +
-                            " / exp2(floor(log2(" + s + "))), log2(" + s + "), 1.0))" : "log2(abs((" + args[0] + ").xxxx))";
+                            " / exp2(floor(log2(" + s + "))), log2(" + s + "), 1.0))" : Finite("log2(abs((" + args[0] + ").xxxx))");
                         break;
                     }
                     case 16: expr = "d3d9_lit(" + args[0] + ")"; break;
@@ -567,11 +614,11 @@ namespace DX12
                     }
 
                     // D3D9 gives 1 for a power of 0, log and exp give NaN when the base is 0 too
-                    case 32: expr = "((" + args[1] + ").x == 0.0 ? 1.0 : pow(abs((" + args[0] + ").x), (" + args[1] + ").x)).xxxx"; break;
+                    case 32: expr = "((" + args[1] + ").x == 0.0 ? 1.0 : " + Finite("pow(abs((" + args[0] + ").x), (" + args[1] + ").x)") + ").xxxx"; break;
                     case 33: expr = "float4(cross((" + args[0] + ").xyz, (" + args[1] + ").xyz), 0.0)"; break;
                     case 34: expr = "sign(" + args[0] + ")"; break;
                     case 35: expr = "abs(" + args[0] + ")"; break;
-                    case 36: expr = "(" + args[0] + " * rsqrt(dot((" + args[0] + ").xyz, (" + args[0] + ").xyz)))"; break;
+                    case 36: expr = "(" + args[0] + " * " + InverseRoot("dot((" + args[0] + ").xyz, (" + args[0] + ").xyz)") + ")"; break;
                     case 37: expr = "float4(cos((" + args[0] + ").x), sin((" + args[0] + ").x), 0.0, 0.0)"; break;
                     case 65:
                         snprintf(line, sizeof(line), "    clip(%s%s);\n", Register(ins.dstType, ins.dstNum).c_str(), m_shader.major < 2 ? ".xyz" : "");
@@ -698,6 +745,8 @@ namespace DX12
                     case 90: expr = "(dot((" + args[0] + ").xy, (" + args[1] + ").xy) + (" + args[2] + ").x).xxxx"; break;
                     case 91: expr = "ddx(" + args[0] + ")"; break;
                     case 92: expr = "ddy(" + args[0] + ")"; break;
+                    case 93: expr = Sample(ins.src[1].num, args[0], 4, args[2], args[3]); break;
+                    case 95: expr = Sample(ins.src[1].num, args[0], 3); break;
                     default:
                         snprintf(line, sizeof(line), "opcode %u not supported", op);
                         m_error = line;
@@ -733,15 +782,7 @@ namespace DX12
                 }
                 else
                 {
-                    std::string mask;
-                    for (UINT c = 0; c < 4; c++)
-                    {
-                        if (ins.dstMask & (1u << c))
-                        {
-                            mask += "xyzw"[c];
-                        }
-                    }
-
+                    std::string mask = MaskText(ins.dstMask);
                     body += "    " + target + "." + mask + " = (" + expr + ")." + mask + ";\n";
                 }
             }
@@ -777,7 +818,7 @@ namespace DX12
                     return text;
                 case REG_RASTOUT: return num == 0 ? "oPos" : num == 1 ? "oFog" : "oPts";
                 case REG_ATTROUT: snprintf(text, sizeof(text), "oD%u", num); return text;
-                case REG_TEXCRDOUT: snprintf(text, sizeof(text), "oT%u", num); return text;
+                case REG_TEXCRDOUT: snprintf(text, sizeof(text), m_shader.major == 3 ? "o%u" : "oT%u", num); return text;
                 case REG_COLOROUT: snprintf(text, sizeof(text), "oC%u", num); m_colorOutputs |= 1u << num; return text;
                 case REG_DEPTHOUT: m_writesDepth = true; return "oDepth";
                 case REG_SAMPLER: snprintf(text, sizeof(text), "s%u", num); return text;
@@ -794,6 +835,10 @@ namespace DX12
             if (s.isRelative && s.type == REG_CONST)
             {
                 base = RelativeConstant(s, s.num);
+            }
+            else if (s.isRelative && s.type == REG_INPUT)
+            {
+                base = RelativeInput(s);
             }
             else
             {
@@ -858,6 +903,31 @@ namespace DX12
             m_usesA0 = true;
             snprintf(text, sizeof(text), "c[a0.%c + %u]", "xyzw"[s.relComponent], num);
             return text;
+        }
+
+        // ps_3_0 can only index its inputs with the loop counter
+        std::string RelativeInput(const ShaderInstruction::Source& s)
+        {
+            if (m_shader.isVertexShader || s.relType != REG_LOOP || m_counters.empty())
+            {
+                m_error = "relative input not supported";
+                return "v0";
+            }
+
+            m_usesInputArray = true;
+            char text[64];
+            snprintf(text, sizeof(text), "inputs[clamp(aL%u + %u, 0, 9)]", m_counters.back(), s.num);
+            return text;
+        }
+
+        std::string Finite(const std::string& expression)
+        {
+            return m_shader.major == 3 ? "clamp(" + expression + ", -1e+38, 1e+38)" : expression;
+        }
+
+        std::string InverseRoot(const std::string& value)
+        {
+            return m_shader.major == 3 ? Finite("1.0 / sqrt(" + value + ")") : "rsqrt(" + value + ")";
         }
 
         // ps_1_1 to 1_3 divide the coordinates of a projected stage by the component the variant gives
@@ -939,8 +1009,11 @@ namespace DX12
                     break;
                 }
                 case 40: body += "    if (" + Condition(ins.src[0]) + ")\n    {\n"; break;
+                case 41: body += "    if (" + Comparison(ins) + ")\n    {\n"; break;
                 case 42: body += "    }\n    else\n    {\n"; break;
                 case 43: body += "    }\n"; break;
+                case 44: body += "    break;\n"; break;
+                case 45: body += "    if (" + Comparison(ins) + ") break;\n"; break;
 
                 // call and callnz emit the subroutine in place, D3D9 allows 4 nested calls and no recursion
                 // Every call copies the subroutine, the copies are capped before they fill the address space
@@ -991,13 +1064,36 @@ namespace DX12
             return (s.modifier == 13 ? "!" : "") + Register(s.type, s.num);
         }
 
-        std::string Sample(UINT sampler, const std::string& coordinates, UINT kind)
+        // ifc and breakc compare two scalars, the operator is in the instruction token
+        std::string Comparison(const ShaderInstruction& ins)
+        {
+            static const char* const operators[] = { "", ">", "==", ">=", "<", "!=", "<=" };
+            UINT comparison = ins.control & 7;
+            if (comparison == 0 || comparison == 7)
+            {
+                m_error = "comparison not supported";
+                return "false";
+            }
+
+            return "(" + Source(ins.src[0]) + ").x " + operators[comparison] + " (" + Source(ins.src[1]) + ").x";
+        }
+
+        // 1 divides by w, 2 has a level bias in w, 3 the level in w and 4 the derivatives
+        std::string Sample(UINT sampler, const std::string& coordinates, UINT kind, const std::string& ddx = "", const std::string& ddy = "")
         {
             m_usedSamplers |= 1u << sampler;
             UINT type = m_samplerTypes[sampler];
-            char text[512];
+            char text[1024];
             const char* comps = (type == 3 || type == 4) ? "xyz" : "xy";
-            if (type == 1)
+            if (kind == 3)
+            {
+                snprintf(text, sizeof(text), "tex%u.SampleLevel(smp%u, (%s).%s, (%s).w)", sampler, sampler, coordinates.c_str(), comps, coordinates.c_str());
+            }
+            else if (kind == 4)
+            {
+                snprintf(text, sizeof(text), "tex%u.SampleGrad(smp%u, (%s).%s, (%s).%s, (%s).%s)", sampler, sampler, coordinates.c_str(), comps, ddx.c_str(), comps, ddy.c_str(), comps);
+            }
+            else if (type == 1)
             {
                 snprintf(text, sizeof(text), "tex%u.Sample(smp%u, float2((%s).x, 0.5))", sampler, sampler, coordinates.c_str());
             }
@@ -1023,7 +1119,16 @@ namespace DX12
             std::string body;
             if (!Emit(body)) return std::string();
 
-            std::string hlsl = s_commonHlsl;
+            // D3D12 refuses a pixel shader input that the vertex shader doesn't declare
+            bool usesLastCoordinates = m_shader.major == 3 && m_shader.isVertexShader;
+            for (const DecodedShader::Input& input : m_shader.inputs)
+            {
+                usesLastCoordinates |= !m_shader.isVertexShader && input.usage == D3DDECLUSAGE_TEXCOORD && input.index >= 8;
+            }
+
+            std::string hlsl = m_shader.major == 3 ? "#define D3D9_SHADER_MODEL_3\n" : "";
+            hlsl += usesLastCoordinates ? "#define D3D9_COORDINATES_8_9\n" : "";
+            hlsl += s_commonHlsl;
             char line[512];
 
             // The registers after the float constants are filled by UploadExtraConstants in the same order
@@ -1083,9 +1188,23 @@ namespace DX12
                 }
 
                 // FEAR draws its lights with an equal depth test, drivers must not reorder the position math
-                hlsl += "    precise float4 oPos = 0;\n";
-                hlsl += "    float4 oD0 = 0, oD1 = 0, oT0 = 0, oT1 = 0, oT2 = 0, oT3 = 0, oT4 = 0, oT5 = 0, oT6 = 0, oT7 = 0;\n";
-                hlsl += "    float oFog = 0, oPts = 0;\n";
+                if (m_shader.major == 3)
+                {
+                    std::set<UINT> declared;
+                    for (const DecodedShader::Input& output : m_shader.outputs)
+                    {
+                        if (!declared.insert(output.reg).second) continue;
+
+                        snprintf(line, sizeof(line), "    %sfloat4 o%u = 0;\n", output.usage == D3DDECLUSAGE_POSITION ? "precise " : "", output.reg);
+                        hlsl += line;
+                    }
+                }
+                else
+                {
+                    hlsl += "    precise float4 oPos = 0;\n";
+                    hlsl += "    float4 oD0 = 0, oD1 = 0, oT0 = 0, oT1 = 0, oT2 = 0, oT3 = 0, oT4 = 0, oT5 = 0, oT6 = 0, oT7 = 0;\n";
+                    hlsl += "    float oFog = 0, oPts = 0;\n";
+                }
             }
             else
             {
@@ -1111,8 +1230,34 @@ namespace DX12
                 }
 
                 hlsl += "};\n\nPS_OUTPUT main(INTERSTAGE IN)\n{\n    PS_OUTPUT OUT = (PS_OUTPUT)0;\n";
-                hlsl += "    float4 v0 = IN.d0, v1 = IN.d1;\n";
-                hlsl += "    float4 t0 = IN.t0, t1 = IN.t1, t2 = IN.t2, t3 = IN.t3, t4 = IN.t4, t5 = IN.t5, t6 = IN.t6, t7 = IN.t7;\n";
+                if (m_shader.major == 3)
+                {
+                    hlsl += "    float4 v0 = 0, v1 = 0, v2 = 0, v3 = 0, v4 = 0, v5 = 0, v6 = 0, v7 = 0, v8 = 0, v9 = 0;\n";
+                    for (const DecodedShader::Input& input : m_shader.inputs)
+                    {
+                        std::string member = InterstageMember(input);
+                        if (member.empty() || member == "pos" || input.reg > 9)
+                        {
+                            m_error = std::string("input ") + UsageSemantic(input.usage) + std::to_string(input.index) + " not supported";
+                            return std::string();
+                        }
+
+                        std::string mask = MaskText(input.mask);
+                        snprintf(line, sizeof(line), "    v%u.%s = IN.%s.%s;\n", input.reg, mask.c_str(), member.c_str(), mask.c_str());
+                        hlsl += line;
+                    }
+
+                    if (m_usesInputArray)
+                    {
+                        hlsl += "    float4 inputs[10] = { v0, v1, v2, v3, v4, v5, v6, v7, v8, v9 };\n";
+                    }
+                }
+                else
+                {
+                    hlsl += "    float4 v0 = IN.d0, v1 = IN.d1;\n";
+                    hlsl += "    float4 t0 = IN.t0, t1 = IN.t1, t2 = IN.t2, t3 = IN.t3, t4 = IN.t4, t5 = IN.t5, t6 = IN.t6, t7 = IN.t7;\n";
+                }
+
                 hlsl += "    float4 oC0 = 0, oC1 = 0, oC2 = 0, oC3 = 0;\n";
                 hlsl += "    float oDepth = IN.pos.z;\n";
             }
@@ -1182,8 +1327,23 @@ namespace DX12
 
             if (m_shader.isVertexShader)
             {
-                hlsl += "    OUT.pos = oPos;\n    OUT.d0 = oD0;\n    OUT.d1 = oD1;\n";
-                hlsl += "    OUT.t0 = oT0;\n    OUT.t1 = oT1;\n    OUT.t2 = oT2;\n    OUT.t3 = oT3;\n    OUT.t4 = oT4;\n    OUT.t5 = oT5;\n    OUT.t6 = oT6;\n    OUT.t7 = oT7;\n";
+                if (m_shader.major == 3)
+                {
+                    for (const DecodedShader::Input& output : m_shader.outputs)
+                    {
+                        std::string member = InterstageMember(output), mask = MaskText(output.mask);
+                        if (member.empty()) continue;
+
+                        snprintf(line, sizeof(line), "    OUT.%s.%s = o%u.%s;\n", member.c_str(), mask.c_str(), output.reg, mask.c_str());
+                        hlsl += line;
+                    }
+                }
+                else
+                {
+                    hlsl += "    OUT.pos = oPos;\n    OUT.d0 = oD0;\n    OUT.d1 = oD1;\n";
+                    hlsl += "    OUT.t0 = oT0;\n    OUT.t1 = oT1;\n    OUT.t2 = oT2;\n    OUT.t3 = oT3;\n    OUT.t4 = oT4;\n    OUT.t5 = oT5;\n    OUT.t6 = oT6;\n    OUT.t7 = oT7;\n";
+                }
+
                 hlsl += "    d3d9_finish_vertex(OUT);\n    return OUT;\n}\n";
             }
             else
@@ -1226,6 +1386,7 @@ namespace DX12
         std::set<UINT> m_definedBooleans;
         std::set<UINT> m_temps;
         bool m_usesA0 = false;
+        bool m_usesInputArray = false;
         bool m_writesDepth = false;
         UINT m_colorOutputs = 0;
         UINT m_usedSamplers = 0;

@@ -106,6 +106,11 @@ namespace DX12
             g_Core->FreeCpuDescriptor(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, srv);
         }
 
+        if (srgbSrv.ptr)
+        {
+            g_Core->FreeCpuDescriptor(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, srgbSrv);
+        }
+
         for (const D3D12_CPU_DESCRIPTOR_HANDLE& view : levelSrvs)
         {
             if (view.ptr)
@@ -255,43 +260,66 @@ namespace DX12
         // D3D9 can't sample multisampled surfaces, they are only resolved
         if (samples == 1 && !IsDepthStencil())
         {
-            D3D12_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-            srvDesc.Format = format->srv;
-            srvDesc.Shader4ComponentMapping = format->componentMapping;
-            if (type == D3DRTYPE_CUBETEXTURE)
-            {
-                srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
-                srvDesc.TextureCube.MipLevels = levels;
-            }
-            else if (type == D3DRTYPE_VOLUMETEXTURE)
-            {
-                srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
-                srvDesc.Texture3D.MipLevels = levels;
-            }
-            else
-            {
-                srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-                srvDesc.Texture2D.MipLevels = levels;
-            }
-
-            srv = g_Core->AllocateCpuDescriptor(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-            g_Core->device->CreateShaderResourceView(gpu.resource, &srvDesc, srv);
+            srv = CreateSrv(format->srv);
             hasSrv = true;
         }
 
         return true;
     }
 
-    D3D12_CPU_DESCRIPTOR_HANDLE Image::GetView(UINT subresource)
+    D3D12_CPU_DESCRIPTOR_HANDLE Image::CreateSrv(DXGI_FORMAT viewFormat)
+    {
+        D3D12_SHADER_RESOURCE_VIEW_DESC desc = {};
+        desc.Format = viewFormat;
+        desc.Shader4ComponentMapping = format->componentMapping;
+        if (type == D3DRTYPE_CUBETEXTURE)
+        {
+            desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+            desc.TextureCube.MipLevels = levels;
+        }
+        else if (type == D3DRTYPE_VOLUMETEXTURE)
+        {
+            desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
+            desc.Texture3D.MipLevels = levels;
+        }
+        else
+        {
+            desc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+            desc.Texture2D.MipLevels = levels;
+        }
+
+        D3D12_CPU_DESCRIPTOR_HANDLE view = g_Core->AllocateCpuDescriptor(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        g_Core->device->CreateShaderResourceView(gpu.resource, &desc, view);
+        return view;
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE Image::GetSrv(bool isSrgb)
+    {
+        if (!isSrgb || GetSrgbFormat(format->srv) == format->srv) return srv;
+
+        if (!srgbSrv.ptr)
+        {
+            srgbSrv = CreateSrv(GetSrgbFormat(format->srv));
+        }
+
+        return srgbSrv;
+    }
+
+    D3D12_CPU_DESCRIPTOR_HANDLE Image::GetView(UINT subresource, bool isSrgb)
     {
         if (views.empty())
         {
-            views.resize(levels * faces);
+            views.resize(levels * faces * 2);
+        }
+
+        UINT level = subresource % levels, face = subresource / levels;
+        if (isSrgb)
+        {
+            subresource += levels * faces;
         }
 
         if (views[subresource].ptr) return views[subresource];
 
-        UINT level = subresource % levels, face = subresource / levels;
         if (IsDepthStencil())
         {
             D3D12_DEPTH_STENCIL_VIEW_DESC desc = {};
@@ -312,7 +340,7 @@ namespace DX12
         else
         {
             D3D12_RENDER_TARGET_VIEW_DESC desc = {};
-            desc.Format = format->rtv;
+            desc.Format = isSrgb ? GetSrgbFormat(format->rtv) : format->rtv;
             if (samples > 1)
             {
                 desc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DMS;
@@ -1733,7 +1761,7 @@ namespace DX12
                 }
             }
 
-            for (UINT sampler = 0; sampler < MaxSamplers; sampler++)
+            for (UINT sampler = 0; sampler < TextureSlotCount; sampler++)
             {
                 for (D3DSAMPLERSTATETYPE samplerState : s_pixelSamplerStates)
                 {
@@ -1759,7 +1787,7 @@ namespace DX12
                 mask.stageStates.set(stage * 33 + D3DTSS_TEXTURETRANSFORMFLAGS);
             }
 
-            for (UINT sampler = 0; sampler < MaxSamplers; sampler++)
+            for (UINT sampler = 0; sampler < TextureSlotCount; sampler++)
             {
                 mask.samplerStates.set(sampler * 14 + D3DSAMP_DMAPOFFSET);
             }
@@ -1859,7 +1887,7 @@ namespace DX12
         for (UINT16 i : contents.renderStates) state.renderStates[i] = deviceState.renderStates[i];
         for (UINT16 i : contents.samplerStates) state.samplerStates[i / 14][i % 14] = deviceState.samplerStates[i / 14][i % 14];
         for (UINT16 i : contents.stageStates) state.stageStates[i / 33][i % 33] = deviceState.stageStates[i / 33][i % 33];
-        for (UINT i = 0; i < MaxSamplers; i++)
+        for (UINT i = 0; i < TextureSlotCount; i++)
         {
             if (contents.textures & (1u << i))
             {
@@ -1934,9 +1962,9 @@ namespace DX12
         const Contents& contents = m_contents;
 
         for (UINT16 i : contents.renderStates) device->SetRenderState((D3DRENDERSTATETYPE)i, state.renderStates[i]);
-        for (UINT16 i : contents.samplerStates) device->SetSamplerState(i / 14, (D3DSAMPLERSTATETYPE)(i % 14), state.samplerStates[i / 14][i % 14]);
+        for (UINT16 i : contents.samplerStates) device->SetSamplerStateInternal(i / 14, i % 14, state.samplerStates[i / 14][i % 14]);
         for (UINT16 i : contents.stageStates) device->SetTextureStageState(i / 33, (D3DTEXTURESTAGESTATETYPE)(i % 33), state.stageStates[i / 33][i % 33]);
-        for (UINT i = 0; i < MaxSamplers; i++)
+        for (UINT i = 0; i < TextureSlotCount; i++)
         {
             if (contents.textures & (1u << i))
             {

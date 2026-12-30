@@ -337,11 +337,7 @@ static void Init()
         DirectSoundHelper::Init();
     }
 
-    // Install the crash handler
-    if (EnableCrashHandler)
-    {
-        CrashHandler::Install(true, true);
-    }
+    ApplyEnableCrashHandler();
 
     // Before the fixes, it turns off the ones for Direct3D 9 drivers
     ApplyDX12Mode();
