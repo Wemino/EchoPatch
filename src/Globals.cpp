@@ -62,8 +62,10 @@ struct GlobalState
 	// Game Identification
 	// ======================
 	uintptr_t BaseAddress = 0;
+	FEARGAME ExecutableGame = FEAR;
 	FEARGAME CurrentFEARGame = FEAR;
 	bool IsOriginalGame() const { return CurrentFEARGame == FEAR || CurrentFEARGame == FEARMP; }
+	bool IsExpansionExecutable() const { return ExecutableGame == FEARXP || ExecutableGame == FEARXP2; }
 	bool IsExpansion() const { return CurrentFEARGame == FEARXP || CurrentFEARGame == FEARXP2; }
 
 	// ======================
@@ -120,10 +122,8 @@ struct GlobalState
 	// User Profile
 	// ======================
 	bool isLoadingDefault = false;
-	int defaultKeyInputMgr = 0;
-	unsigned int defaultKeyDevice = 0;
-	unsigned int defaultKeyObject = 0;
-	bool isDefaultKeyUnresolved = false;
+	int inputMgr = 0;
+	bool isKeyUnresolved = false;
 
 	// ======================
 	// Module Handles
@@ -151,6 +151,11 @@ struct GlobalState
 	int ssaaRenderTarget = 0;
 	int cameraRenderTargetOffset = 0;
 	bool isRenderingSSAAScene = false;
+
+	// ======================
+	// FixWaterReflections
+	// ======================
+	const float* mirrorCameraPos = nullptr;
 
 	// ======================
 	// NoLODBias
@@ -402,6 +407,9 @@ bool MissionStatistics = false;
 bool EnableCrashHandler = false;
 bool LoadASIPlugins = false;
 bool EchoPatchMenu = false;
+bool ExpansionsMenu = false;
+int StartupGame = 0;
+bool SkipIntroOnGameSwitch = false;
 bool ShowErrors = true;
 
 // Accessor for signature scanning

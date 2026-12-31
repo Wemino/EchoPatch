@@ -9,7 +9,6 @@ int(__thiscall* GetDeviceObjectDesc)(int, unsigned int, wchar_t*, unsigned int*)
 static uintptr_t keyboardNamesDevice = 0;
 static HKL keyboardNamesLayout = nullptr;
 static std::vector<std::wstring> keyboardNames;
-static bool isFindingKeyName = false;
 
 static uintptr_t GetKeyboardDevice(int inputMgr, unsigned int deviceIndex)
 {
@@ -73,38 +72,6 @@ static bool IsInAnsiCodePage(wchar_t ch)
     return size > 0 && !usedDefaultChar;
 }
 
-// Key FindKeyboardObject finds for a name, before its fallback for other characters
-static int FindKeyboardName(uintptr_t keyboard, const std::wstring& name, HKL layout)
-{
-    if (name.size() == 1)
-    {
-        wchar_t ch = name[0];
-        if ((ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z'))
-        {
-            UINT scanCode = MapVirtualKeyEx(static_cast<BYTE>(towupper(ch)), MAPVK_VK_TO_VSC, layout);
-            unsigned int object = 0;
-
-            if (scanCode != 0 && FindDIKInTable(keyboard, static_cast<uint8_t>(scanCode), &object))
-                return static_cast<int>(object);
-        }
-    }
-
-    for (size_t i = 0; i < keyboardNames.size(); i++)
-    {
-        if (CompareStringOrdinal(keyboardNames[i].c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL)
-            return static_cast<int>(i);
-    }
-    return -1;
-}
-
-static std::wstring GetScanCodeSuffix(uintptr_t keyEntry)
-{
-    wchar_t suffix[16];
-    swprintf_s(suffix, _countof(suffix), L" (0x%02X)", MemoryHelper::ReadMemory<uint8_t>(keyEntry + 0x1));
-    return suffix;
-}
-
-// Gives every key a profile name that loads back to that key with the active layout
 static void BuildKeyboardNames(uintptr_t keyboard, HKL layout)
 {
     keyboardNamesDevice = keyboard;
@@ -131,15 +98,6 @@ static void BuildKeyboardNames(uintptr_t keyboard, HKL layout)
 
         keyboardNames.push_back(name);
     }
-
-    // A name that loads another key (numpad - and -) gets the key's scan code added
-    for (size_t i = 0; i < count; i++)
-    {
-        if (!keyboardNames[i].empty() && FindKeyboardName(keyboard, keyboardNames[i], layout) == static_cast<int>(i))
-            continue;
-
-        keyboardNames[i] = (keyboardNames[i].empty() ? L"Key" : keyboardNames[i]) + GetScanCodeSuffix(tableStart + 0x20 * i);
-    }
 }
 
 static bool __fastcall GetDeviceObjectName_Hook(int thisPtr, int, int keyIndex, LPWSTR lpWideCharStr)
@@ -159,17 +117,7 @@ static bool __fastcall GetDeviceObjectName_Hook(int thisPtr, int, int keyIndex, 
         BuildKeyboardNames(keyboard, layout);
 
     if (keyIndex >= 0 && static_cast<size_t>(keyIndex) < keyboardNames.size())
-    {
-        std::wstring name = keyboardNames[keyIndex];
-
-        // The names in the profile change with the layout, the scan code doesn't
-        if (!isFindingKeyName && GetKeyboardLayoutList(0, nullptr) > 1 && name.find(L"(0x") == std::wstring::npos)
-        {
-            name += GetScanCodeSuffix(tableStart + 0x20 * keyIndex);
-        }
-
-        wcsncpy_s(lpWideCharStr, 261, name.c_str(), _TRUNCATE);
-    }
+        wcsncpy_s(lpWideCharStr, 261, keyboardNames[keyIndex].c_str(), _TRUNCATE);
 
     return result;
 }
@@ -197,9 +145,7 @@ static int FindKeyboardObject(int thisPtr, uintptr_t keyboard, unsigned int Devi
         }
     }
 
-    isFindingKeyName = true;
     int result = GetDeviceObjectDesc(thisPtr, DeviceType, KeyName, ret);
-    isFindingKeyName = false;
 
     // Fallback for non-ASCII single chars the original couldn't resolve
     if (result != 61 || wcslen(KeyName) != 1)
@@ -233,23 +179,14 @@ static int __fastcall GetDeviceObjectDesc_Hook(int thisPtr, int, unsigned int De
 
     int result = FindKeyboardObject(thisPtr, keyboard, DeviceType, KeyName, ret);
 
-    if (g_State.isLoadingDefault)
-    {
-        g_State.isDefaultKeyUnresolved = result != 0;
+    g_State.inputMgr = thisPtr;
+    g_State.isKeyUnresolved = result != 0;
 
-        // Placeholder so the game still calls SetBinding, which drops it if the command has no default key
-        if (result != 0)
-        {
-            *ret = 0;
-            result = 0;
-        }
+    // Placeholder so the game still calls SetBinding, which drops it if the key isn't known
+    if (result != 0)
+        *ret = 0;
 
-        g_State.defaultKeyInputMgr = thisPtr;
-        g_State.defaultKeyDevice = DeviceType;
-        g_State.defaultKeyObject = *ret;
-    }
-
-    return result;
+    return 0;
 }
 
 static void ApplyFixKeyboardInputLanguage()

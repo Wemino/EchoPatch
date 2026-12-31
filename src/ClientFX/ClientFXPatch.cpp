@@ -8,9 +8,14 @@
 #include "Fixes/FixZFighting.cpp"
 #include "Fixes/HighFPSFixes.cpp"
 
+void ResetClientFXState()
+{
+    parentObjectRefs.clear();
+}
+
 void ApplyClientFXPatch()
 {
-    HookHelper::BeginBatch();
+    HookHelper::BeginBatch(true);
     ApplyHighFPSFixesClientFXPatch();
     ApplyRumbleEnabledClientFXPatch();
     ApplyFixTranslucentRenderingClientFXPatch();

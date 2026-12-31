@@ -20,7 +20,7 @@
 
 void ApplyServerPatch()
 {
-    HookHelper::BeginBatch();
+    HookHelper::BeginBatch(true);
     ApplyLocalPlayerServerPatch();
     ApplyEnablePersistentWorldStateServerPatch();
     ApplySavePersistentWorldStateServerPatch();

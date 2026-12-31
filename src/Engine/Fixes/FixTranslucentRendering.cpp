@@ -276,11 +276,18 @@ static float GetExtent(const ObjectBox& box, const float* direction)
     return extent;
 }
 
+static bool UsesShader(int entry, const char* name)
+{
+    // Null when the shader failed to load
+    const char* shader = *(const char**)**(int**)(entry + 4);
+    return shader && strstr(shader, name);
+}
+
 // Blood and armor marks of a model have the same object as the model
 static int GetTranslucentId(int entry)
 {
     int object = *(int*)(entry + 8);
-    bool isModelDecal = object && *(uint8_t*)(object + 0x57) == 1 && strstr(*(const char**)**(int**)(entry + 4), "Translucent\\Decal");
+    bool isModelDecal = object && *(uint8_t*)(object + 0x57) == 1 && UsesShader(entry, "Translucent\\Decal");
     return object + isModelDecal;
 }
 
@@ -303,7 +310,7 @@ static GlassPane GetGlassPane(int entry)
     }
 
     // Mesh pieces of the main world reached by the light
-    int pieceSet = *(int*)(entry + (g_State.IsExpansion() ? 0x20 : 0x1C));
+    int pieceSet = *(int*)(entry + (g_State.IsExpansionExecutable() ? 0x20 : 0x1C));
     for (int* it = *(int**)(lightRenderer + 0x94); it != *(int**)(lightRenderer + 0x98); it++)
     {
         int piece = **(int**)(entry + 0xC) + *(uint16_t*)(*it + 4) * 0x34;
@@ -984,7 +991,7 @@ static void MoveMarksAfterObjects(const float* cameraPos)
 
 static void SortTranslucentObjects(int list, const float* cameraPos, int variant, bool hasGlass)
 {
-    int entrySize = g_State.IsExpansion() ? 0x2C : 0x28;
+    int entrySize = g_State.IsExpansionExecutable() ? 0x2C : 0x28;
 
     translucentObjects.clear();
     translucentOrder.clear();
@@ -1001,9 +1008,8 @@ static void SortTranslucentObjects(int list, const float* cameraPos, int variant
         if (object && UsesLastFrame(**(int**)(entry + 4), variant))
             translucent.usesLastFrame = true;
 
-        const char* shader = *(const char**)**(int**)(entry + 4);
-        translucent.isAdditive = (isNew || translucent.isAdditive) && strstr(shader, "Translucent\\additive");
-        translucent.isMultiplied = (isNew || translucent.isMultiplied) && strstr(shader, "Translucent\\multiply");
+        translucent.isAdditive = (isNew || translucent.isAdditive) && UsesShader(entry, "Translucent\\additive");
+        translucent.isMultiplied = (isNew || translucent.isMultiplied) && UsesShader(entry, "Translucent\\multiply");
 
         // The game sorts equal distances by technique, material and object
         std::array<DWORD, 3> tieBreak = { *(DWORD*)entry, *(DWORD*)(entry + 4), *(DWORD*)(entry + 8) };
@@ -1280,7 +1286,7 @@ static bool __fastcall RenderListIsEmpty_Hook(int list, int)
     bool hasLightOnly = false;
     bool hasLit = false;
 
-    int entrySize = g_State.IsExpansion() ? 0x2C : 0x28;
+    int entrySize = g_State.IsExpansionExecutable() ? 0x2C : 0x28;
     for (int entry = *(int*)(list + 4); entry != *(int*)(list + 8); entry += entrySize)
     {
         int material = **(int**)(entry + 4);
@@ -1315,7 +1321,7 @@ static bool __fastcall RenderListIsEmpty_Hook(int list, int)
 static int __fastcall ComputeSortKeys_Hook(int list, int, float* cameraPos, int technique, int variant)
 {
     int result = ComputeSortKeys(list, cameraPos, technique, variant);
-    int entrySize = g_State.IsExpansion() ? 0x2C : 0x28;
+    int entrySize = g_State.IsExpansionExecutable() ? 0x2C : 0x28;
 
     // Each object is checked from its own material, the light technique can come from a parent, fallback or detail level material
     if (glassPass != GlassPass::None && technique >= TechniquePoint && technique <= TechniqueDirectional)

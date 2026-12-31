@@ -21,7 +21,7 @@ static bool __fastcall ProjectDecal_Hook(int thisPtr, int)
     DWORD client = *(DWORD*)pLTClientFXAddr;
     if (!client) return result;
 
-    DWORD customRender = EngineInterface::Call<DWORD>(client, EngineInterface::Slot::GetCustomRender);
+    DWORD customRender = EngineInterface::CallGame<DWORD>(client, EngineInterface::Slot::GetCustomRender);
     uint32_t decalCount = std::min(*(uint32_t*)(thisPtr + 0x1EC), 4u);
 
     for (uint32_t i = 0; i < decalCount; i++)
@@ -37,7 +37,7 @@ static bool __fastcall ProjectDecal_Hook(int thisPtr, int)
         EngineInterface::Vector3 center = *(EngineInterface::Vector3*)(decal + 0x24);
         EngineInterface::Vector3 sphereCenter{};
 
-        EngineInterface::Call<int>(client, EngineInterface::Slot::SetObjectPos, hObject, &center);
+        EngineInterface::CallGame<int>(client, EngineInterface::Slot::SetObjectPos, hObject, &center);
         EngineInterface::CallOffset<int>(customRender, EngineInterface::CustomRender_SetVisBoundingSphere, hObject, &sphereCenter, *(float*)(decal + 0x14));
     }
 

@@ -213,6 +213,9 @@
     <ClInclude Include="..\src\Engine\DX12\DX12ShaderTranslator.cpp" />
     <ClInclude Include="..\src\Engine\Extra\DisablePunkBuster.cpp" />
     <ClInclude Include="..\src\Engine\Extra\EnableCrashHandler.cpp" />
+    <ClInclude Include="..\src\Engine\Extra\ExpansionEngine.cpp" />
+    <ClInclude Include="..\src\Engine\Extra\ExpansionInterfaces.cpp" />
+    <ClInclude Include="..\src\Engine\Extra\ExpansionsMenu.cpp" />
     <ClInclude Include="..\src\Engine\Extra\LoadASIPlugins.cpp" />
     <ClInclude Include="..\src\Engine\Extra\RedirectSaveFolder.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\CacheShaderValidation.cpp" />
@@ -224,6 +227,7 @@
     <ClInclude Include="..\src\Engine\Fixes\FixMissingMP3Codec.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixSoundWrapperLoading.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixTranslucentRendering.cpp" />
+    <ClInclude Include="..\src\Engine\Fixes\FixWaterReflections.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixNvidiaShadowCorruption.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixRAMDetection.cpp" />
     <ClInclude Include="..\src\Engine\Fixes\FixSoundWindow.cpp" />

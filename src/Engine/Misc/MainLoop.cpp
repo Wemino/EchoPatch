@@ -8,6 +8,7 @@
 #include "../Fixes/HighFPSFixes.cpp"
 #include "../Fixes/KeepRendererOnFocusLoss.cpp"
 #include "../Fixes/WindowedFixes.cpp"
+#include "../Extra/ExpansionsMenu.cpp"
 
 // Alt+Enter of DisplayModeMenuOption, in DisplayMenu.cpp
 namespace ScreenDisplayHook { void ApplyPendingDisplayMode(); }
@@ -18,9 +19,9 @@ static double longestFrameTime = 0.0;
 
 int(__thiscall* MainGameLoop)(int) = nullptr;
 
-// ===============================================
-// MaxFPS & SDLGamepadSupport & ConsoleEnabled & WindowedFixes
-// ===============================================
+// ============================================================================
+// MaxFPS & SDLGamepadSupport & ConsoleEnabled & WindowedFixes & ExpansionsMenu
+// ============================================================================
 
 static int __fastcall MainGameLoop_Hook(int thisPtr, int)
 {
@@ -80,7 +81,15 @@ static int __fastcall MainGameLoop_Hook(int thisPtr, int)
         shadowOutlineStep = longestFrameTime < 0.0125 && g_State.simulationTimeScale >= 1.0 ? 0.0295 : 0.025;
     }
 
-    return MainGameLoop(thisPtr);
+    int result = MainGameLoop(thisPtr);
+    if (result == 0 && Expansions::IsSwitchDue())
+    {
+        FEARGAME game = static_cast<FEARGAME>(Expansions::s_pendingGame);
+        Expansions::s_pendingGame = -1;
+        return Expansions::SwitchGame(game) ? 0 : 1;
+    }
+
+    return result;
 }
 
 static void HookMainLoop()

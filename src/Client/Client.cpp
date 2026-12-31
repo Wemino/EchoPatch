@@ -8,6 +8,9 @@
 
 bool(__thiscall* LoadFxDll)(int, char*, char) = nullptr;
 
+// SkipIntro
+bool(__thiscall* PreMovieState)(int, int) = nullptr;
+
 // HighFPSFixes
 void(__thiscall* UpdateWaveProp)(int, float) = nullptr;
 double(__thiscall* GetMaxRecentVelocityMag)(int) = nullptr;
@@ -197,6 +200,10 @@ void(__thiscall* SliderSetSliderPos)(int, int) = nullptr;
 
 // EnableCustomMaxWeaponCapacity & WeaponFixes & SavePersistentWorldState
 void(__thiscall* OnEnterWorld)(int) = nullptr;
+
+// CrashFixes & ExpansionsMenu
+void(__thiscall* OnExitWorld)(int) = nullptr;
+void(__thiscall* TermClientFXMgr)(int) = nullptr;
 
 // CustomFOV & WeaponFixes & PlayerAnimationFixes
 int(__cdecl* PlayerBodyMgrInstance)() = nullptr;

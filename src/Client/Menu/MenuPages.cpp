@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "../../Globals.cpp"
+#include "../../Engine/Extra/ExpansionsMenu.cpp"
 #include "../../Controller/Controller.hpp"
 #include "LAAPatcher.hpp"
 #include "MenuOptions.cpp"
@@ -40,6 +41,7 @@ namespace MenuPages
         { L"D-PAD",                 L"D-Pad",                 "IDS_HELP_BINDINGS_DPAD",      240, 200, 8,  4 },
         { L"STICKS & MENU BUTTONS", L"Sticks & Menu Buttons", "IDS_HELP_BINDINGS_STICKS",    240, 200, 12, 4 },
         { L"EXTRA BUTTONS",         L"Extra Buttons",         "IDS_HELP_BINDINGS_EXTRA",     240, 200, 16, 5 },
+        { L"EXPANSIONS",            L"Expansions",            "IDS_HELP_EXPANSIONS",         180, 200 },
     };
 
     static_assert(std::size(s_pages) == PAGE_COUNT);
@@ -52,8 +54,10 @@ namespace MenuPages
     static constexpr uint32_t CMD_TOGGLE_CHANGED = 0x4B01;
     static constexpr uint32_t CMD_APPLY_LAA_PATCH = 0x4B02;
     static constexpr uint32_t CMD_RESTORE_BINDINGS = 0x4B03;
+    static constexpr uint32_t CMD_SWITCH_GAME = 0x4B04;
 
     // CScreenMgr::m_screenArray
+    static constexpr int SCREENMGR_SCREENS_OFFSET = 0x68;
     static constexpr int SCREENMGR_SCREENS_END_OFFSET = 0x6C;
 
     static uintptr_t CScreenOptions_Build_Addr = 0;
@@ -61,6 +65,9 @@ namespace MenuPages
     static bool(__thiscall* BaseScreenBuild)(int*) = nullptr;
     static bool(__thiscall* CScreenJoystick_Build)(int*) = nullptr;
     static uint32_t(__thiscall* CScreenOptions_OnCommand)(int*, uint32_t, uint32_t, uint32_t) = nullptr;
+
+    static uint32_t(__thiscall* CScreenMain_OnCommand)(int*, uint32_t, uint32_t, uint32_t) = nullptr;
+    static int* (__thiscall* CreateTextItem)(int*, const wchar_t*, ControlCreate, bool, const char*, uint32_t) = nullptr;
 
     static int s_optionsScreenId = -1;
 
@@ -200,6 +207,29 @@ namespace MenuPages
             top += rowHeight / 2;
         }
 
+        if (page == PAGE_EXPANSIONS)
+        {
+            static const struct { FEARGAME game; const wchar_t* label; const char* helpId; } games[] =
+            {
+                { FEAR, L"F.E.A.R.", "IDS_HELP_PLAY_FEAR" },
+                { FEARXP, L"Extraction Point", "IDS_HELP_PLAY_FEARXP" },
+                { FEARXP2, L"Perseus Mandate", "IDS_HELP_PLAY_FEARXP2" },
+            };
+
+            int width = screen[SCREEN_RECT_RIGHT_INDEX] - left;
+            int fontSize = GetLayoutInt32(screen[SCREEN_LAYOUT_INDEX], "FontSize");
+            for (const auto& entry : games)
+            {
+                if (entry.game != g_State.CurrentFEARGame && Expansions::IsInstalled(entry.game))
+                {
+                    AddTextItem(screen, entry.label, entry.helpId, CMD_SWITCH_GAME, entry.game, width, fontSize);
+                    top += fontSize + itemSpacing;
+                }
+            }
+
+            top += rowHeight;
+        }
+
         for (const Option& option : s_options)
         {
             if (IsOptionShown(option, page))
@@ -210,7 +240,7 @@ namespace MenuPages
 
         if (rowCount != 0)
         {
-            int frameBottom = top + rowHeight * rowCount + 13;
+            int frameBottom = top + rowHeight * rowCount - itemSpacing + 8;
             CreateFrame(screen, left + menuPage.gap - 5, top - 5, left + menuPage.gap + menuPage.width + 10, frameBottom);
             SetNextPosition(screen, left, top);
 
@@ -263,6 +293,12 @@ namespace MenuPages
 
     static void RestartGame()
     {
+        // The next instance starts in the current folder
+        if (Expansions::s_isGameSelected)
+        {
+            SetCurrentDirectoryW(Expansions::s_gameFolder.c_str());
+        }
+
         // Not closed normally, the game doesn't expect it in the middle of a frame
         if (LAAPatcher::StartNewInstance())
         {
@@ -273,6 +309,11 @@ namespace MenuPages
             }
 
             TerminateProcess(GetCurrentProcess(), 0);
+        }
+
+        if (Expansions::s_isGameSelected)
+        {
+            SetCurrentDirectoryW(Expansions::GetGameFolder(g_State.CurrentFEARGame).c_str());
         }
 
         ShowMessageBox(L"The game could not be restarted, please restart it manually.");
@@ -320,7 +361,7 @@ namespace MenuPages
 
         if (SaveOptions(page) && IsRestartPending())
         {
-            ShowMessageBox(L"Some changes require a restart.\n\nRestart the game now?", &RestartConfirm_Callback);
+            ShowMessageBox(L"Some changes require a restart. Unsaved progress will be lost.\n\nRestart the game now?", &RestartConfirm_Callback);
         }
     }
 
@@ -329,7 +370,7 @@ namespace MenuPages
         if (!bReturn)
             return;
 
-        LAAPatcher::PatchResult result = LAAPatcher::PerformLAAPatch(GetModuleHandleA(NULL), false, g_State.CurrentFEARGame == FEAR);
+        LAAPatcher::PatchResult result = LAAPatcher::PerformLAAPatch(GetModuleHandleA(NULL), false, g_State.ExecutableGame == FEAR);
         std::wstring error(LAAPatcher::lastError.begin(), LAAPatcher::lastError.end());
 
         if (result == LAAPatcher::PatchResult::Failed)
@@ -355,7 +396,7 @@ namespace MenuPages
 
     static void ShowLAAPatchConfirm(int* screen)
     {
-        std::string question = LAAPatcher::GetPatchQuestion(LAAPatcher::GetExecutablePath().filename(), g_State.CurrentFEARGame == FEAR) + " Unsaved progress will be lost.";
+        std::string question = LAAPatcher::GetPatchQuestion(LAAPatcher::GetExecutablePath().filename(), g_State.ExecutableGame == FEAR) + " Unsaved progress will be lost.";
         ShowMessageBox(std::wstring(question.begin(), question.end()).c_str(), &LAAPatchConfirm_Callback, screen);
     }
 
@@ -389,6 +430,17 @@ namespace MenuPages
     {
         MenuPage& menuPage = s_pages[page];
         int* screenMgr = reinterpret_cast<int*>(currentScreen[SCREEN_MGR_INDEX]);
+
+        // Not known before the options are opened
+        int** screens = MemoryHelper::ReadMemory<int**>(reinterpret_cast<uintptr_t>(screenMgr) + SCREENMGR_SCREENS_OFFSET);
+        int** screensEnd = MemoryHelper::ReadMemory<int**>(reinterpret_cast<uintptr_t>(screenMgr) + SCREENMGR_SCREENS_END_OFFSET);
+        for (int** entry = screens; entry != screensEnd && s_optionsScreenId < 0; entry++)
+        {
+            if (*entry && GetVirtualFunction(*entry, VTBL_SCREEN_BUILD) == CScreenOptions_Build_Addr)
+            {
+                s_optionsScreenId = (*entry)[SCREEN_ID_INDEX];
+            }
+        }
 
         if (!menuPage.screen)
         {
@@ -431,6 +483,11 @@ namespace MenuPages
 
             case CMD_RESTORE_BINDINGS:
                 ShowRestoreBindingsConfirm(screen);
+                return true;
+
+            case CMD_SWITCH_GAME:
+                SavePage(screen);
+                Expansions::RequestGame(static_cast<FEARGAME>(param));
                 return true;
         }
 
@@ -493,9 +550,41 @@ namespace MenuPages
     // Hooks
     // =========================================================================
 
+    static bool HookOnCommand(int* screen, LPVOID hook, LPVOID* original)
+    {
+        if (*original)
+            return true;
+
+        HookHelper::BeginBatch(true);
+        bool isHooked = HookHelper::ApplyHook((void*)GetVirtualFunction(screen, VTBL_SCREEN_ON_COMMAND), hook, original);
+        HookHelper::EndBatch();
+        return isHooked;
+    }
+
     static uint32_t __fastcall CScreenOptions_OnCommand_Hook(int* thisPtr, int, uint32_t command, uint32_t param1, uint32_t param2)
     {
         return HandleCommand(thisPtr, command, param1) ? 1 : CScreenOptions_OnCommand(thisPtr, command, param1, param2);
+    }
+
+    static uint32_t __fastcall CScreenMain_OnCommand_Hook(int* thisPtr, int, uint32_t command, uint32_t param1, uint32_t param2)
+    {
+        return HandleCommand(thisPtr, command, param1) ? 1 : CScreenMain_OnCommand(thisPtr, command, param1, param2);
+    }
+
+    static int* __fastcall CreateTextItem_Hook(int* thisPtr, int, const wchar_t* text, ControlCreate create, bool isFixed, const char* font, uint32_t fontHeight)
+    {
+        // Only used by CScreenMain::Build
+        if (create.szHelpID && strcmp(create.szHelpID, "IDS_HELP_MULTIPLAYER") == 0)
+        {
+            if (HookOnCommand(thisPtr, &CScreenMain_OnCommand_Hook, (LPVOID*)&CScreenMain_OnCommand))
+            {
+                int width = thisPtr[SCREEN_RECT_RIGHT_INDEX] - thisPtr[SCREEN_RECT_LEFT_INDEX];
+                int fontSize = GetLayoutInt32(thisPtr[SCREEN_LAYOUT_INDEX], "FontSize");
+                AddPageItem(thisPtr, PAGE_EXPANSIONS, width, fontSize);
+            }
+        }
+
+        return CreateTextItem(thisPtr, text, create, isFixed, font, fontHeight);
     }
 
     static bool __fastcall BaseScreenBuild_Hook(int* thisPtr, int)
@@ -507,7 +596,7 @@ namespace MenuPages
         s_optionsScreenId = thisPtr[SCREEN_ID_INDEX];
 
         // CScreenOptions::OnCommand, taken from the vtable of the screen
-        if (EchoPatchMenu && (CScreenOptions_OnCommand || HookHelper::ApplyHook((void*)GetVirtualFunction(thisPtr, VTBL_SCREEN_ON_COMMAND), &CScreenOptions_OnCommand_Hook, (LPVOID*)&CScreenOptions_OnCommand)))
+        if (EchoPatchMenu && HookOnCommand(thisPtr, &CScreenOptions_OnCommand_Hook, (LPVOID*)&CScreenOptions_OnCommand))
         {
             // Same size as the other items
             int width = thisPtr[SCREEN_RECT_RIGHT_INDEX] - thisPtr[SCREEN_RECT_LEFT_INDEX];
@@ -548,6 +637,11 @@ namespace MenuPages
         InitOptions();
 
         HookHelper::ApplyHook((void*)ScreenHelper::BaseScreenBuild, &BaseScreenBuild_Hook, (LPVOID*)&BaseScreenBuild);
+
+        if (Expansions::IsMenuAvailable())
+        {
+            HookHelper::ApplyHook((void*)ScreenHelper::CreateTextItem, &CreateTextItem_Hook, (LPVOID*)&CreateTextItem);
+        }
 
         if (SDLGamepadSupport)
         {

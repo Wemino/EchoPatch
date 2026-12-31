@@ -105,7 +105,7 @@ Adds an **FPS Limit** setting to Options → Display.
   </table>
 </div>
 
-The framerate can also be capped to any value with `OverrideMaxFPS` in `EchoPatch.ini`, whether VSync is enabled or not.  
+The framerate can also be capped to any value whether VSync is enabled or not, with **FPS Limiter** in Options → EchoPatch → Graphics or `OverrideMaxFPS` in `EchoPatch.ini`.  
 
 ## Display Mode
 Adds a **Display Mode** setting to Options → Display (fullscreen, fullscreen borderless or windowed).  
@@ -201,6 +201,24 @@ The **Button Mapping** sub-menu of this screen assigns a press action and a hold
   </table>
 </div>
 
+## Expansions Menu
+Adds an **Expansions** menu to the main menu of `FEAR.exe` to play Extraction Point and Perseus Mandate.  
+`FEARXP.exe` and `FEARXP2.exe`, which still contain remnants of SecuROM, are no longer needed to play the campaigns.  
+Each game keeps its own saves and settings, you can switch between all three from the main menu.  
+`StartupGame` selects the game that `FEAR.exe` starts (0 = F.E.A.R., 1 = Extraction Point, 2 = Perseus Mandate).  
+The menu can be disabled by setting `ExpansionsMenu = 0`, `FEAR.exe` then always starts F.E.A.R.
+
+<div align="center">
+  <table>
+    <tr>
+      <td width="75%"><img style="width:100%" src="https://raw.githubusercontent.com/Wemino/EchoPatch/main/assets/ExpansionsMenu.png"></td>
+    </tr>
+    <tr>
+      <td align="center">Expansions Menu</td>
+    </tr>
+  </table>
+</div>
+
 ## Keyboard Input Fix
 Corrects key mapping on non-English layouts by using hardware scan codes and fixing misreported DirectInput key names. Prevents "[unassigned]" entries on first launch, after resetting controls, or when reassigning keys.
 
@@ -260,7 +278,7 @@ Renders the game with Direct3D 12 instead of Direct3D 9. EchoPatch carries out t
 
 The game stays on Direct3D 9 when:
 - Windows 10 1909 or later, or a GPU with Direct3D 12 support, is missing.
-- A Direct3D 9 wrapper is installed as `d3d9.dll` (dgVoodoo2, DXVK, ReShade...), which keeps working as before.
+- A Direct3D 9 wrapper is installed as `d3d9.dll` (dgVoodoo2, DXVK...), which keeps working as before.
 - DX12 mode failed twice in a row with the same GPU driver and EchoPatch version.
 - The `DX12` folder cannot be written to.
 

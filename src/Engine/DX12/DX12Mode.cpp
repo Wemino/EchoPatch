@@ -63,7 +63,7 @@ static std::wstring GetDX12Folder()
     GetModuleFileNameW(module, path, MAX_PATH);
 
     std::filesystem::path folder = std::filesystem::path(path).parent_path();
-    if (g_State.IsExpansion())
+    if (g_State.IsExpansionExecutable())
     {
         folder = folder.parent_path();
     }
@@ -78,7 +78,7 @@ static std::wstring GetDX12Folder()
 static std::wstring GetDX12GameFolder()
 {
     std::wstring folder = GetDX12Folder();
-    switch (g_State.CurrentFEARGame)
+    switch (g_State.ExecutableGame)
     {
         case FEARMP: folder += L"FEARMP\\"; break;
         case FEARXP: folder += L"FEARXP\\"; break;

@@ -4,13 +4,14 @@
 #include "../../Addresses.cpp"
 #include "../Console/ConsoleMgr.cpp"
 #include "../Fixes/KeepRendererOnFocusLoss.cpp"
+#include "../Extra/ExpansionsMenu.cpp"
 #include "../Fixes/WindowedFixes.cpp"
 
 int(__thiscall* PresentFrame)(void*) = nullptr;
 
-// ================================
-// ConsoleEnabled & WindowedFixes & KeepRendererOnFocusLoss
-// ================================
+// =========================================================================
+// ConsoleEnabled & WindowedFixes & KeepRendererOnFocusLoss & ExpansionsMenu
+// =========================================================================
 
 // Presents the frame once all the rendering of the frame is done, the console and the gamma are drawn there
 static int __fastcall PresentFrame_Hook(void* thisPtr, int)
@@ -29,12 +30,17 @@ static int __fastcall PresentFrame_Hook(void* thisPtr, int)
         DrawWindowedGamma();
     }
 
+    if (ExpansionsMenu)
+    {
+        Expansions::DrawFade();
+    }
+
     return PresentFrame(thisPtr);
 }
 
 static void HookPresentFrame()
 {
-    if (!ConsoleEnabled && !KeepRendererOnFocusLoss && (!WindowedFixes || EnableDX12)) return;
+    if (!ConsoleEnabled && !KeepRendererOnFocusLoss && !ExpansionsMenu && (!WindowedFixes || EnableDX12)) return;
 
     DWORD addr_SetGamma = GetAddress(Addr::SetGamma);
 

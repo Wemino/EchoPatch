@@ -96,6 +96,10 @@ enum class Addr
 	SetSceneTransforms,
 	ClearSceneDepth,
 
+	// FixWaterReflections
+	FindSector,
+	CollectVisibleSectors,
+
 	// FixKeyboardInputLanguage
 	GetDeviceObjectName,
 	GetDeviceObjectDesc,
@@ -174,7 +178,7 @@ enum class Addr
 	// FixHardwareCursor
 	LoadCursorBitmapResource,
 
-	// CacheShaderValidation
+	// CacheShaderValidation & CrashFixes
 	LoadShader,
 	ValidateTechnique,
 
@@ -212,6 +216,83 @@ enum class Addr
 
 	// DX12Mode
 	Direct3DCreate9Import,
+
+	// ExpansionsMenu
+	CommandLine,
+	WindowTitle,
+	SetUserDirectory,
+	ClientGlobals,
+	ClientMgr,
+	ClientSoundMgr,
+	CreateClientMgr,
+	InitClient,
+	EndShell,
+	TermRenderer,
+	TermClientMgr,
+	ClientMgrDestructor,
+	ClientMgrDeleteCall,
+	GetFileMgr,
+	CloseFileTree,
+	FreeModelFiles,
+	FreeVertexLayouts,
+	FreeShaders,
+	FreeShaderFiles,
+	FreeMeshDeclarations,
+	FreeModelDeclarations,
+	ShaderListState,
+	BlurDeclaration,
+	DeclarationMap,
+	EraseDeclarations,
+	DeclarationAddRef,
+	DynamicTexturePool,
+	ReleaseDynamicTexture,
+	ClientModel,
+	ServerModel,
+	ClientPhysics,
+	ServerPhysics,
+	ServerCommon,
+	GameUtil,
+	TextureMgr,
+	RegisterInterface,
+	GetMasterDatabase,
+	ServerInterfaceParam,
+	ServerShell1,
+	ServerShell2,
+	ServerShell3,
+	ServerShell4,
+	ServerShell5,
+	OnPrecreateCall1,
+	OnPrecreateCall2,
+	OnPrecreateCall3,
+	OnPrecreateCall4,
+	MoveServerObject,
+	ShaderParameterConstructor,
+	SetNodeTransformsCall,
+	SetObjectTransformsCall,
+	GetMaterialPath,
+	GetMaterialMgr,
+	LoadMaterial,
+	GetMaterialValue,
+	ReleaseMaterial,
+	FreeModel,
+	IsDrawnBefore,
+	LoadChildModel,
+	LoadChildModelCall,
+	ChildModelCountBits1,
+	ChildModelCountBits2,
+	ChildModelCountBits3,
+	CreateServerSound,
+	CreateServerSoundCall,
+	SetServerSoundVolume,
+	ServerMgr,
+	GetServerSound,
+	GetClientByIndex,
+	WriteSound,
+	WriteBits,
+	ReadSound,
+	ReadSoundCall,
+	ReadBits,
+	SetClientSoundVolume,
 
 	Count
 };
@@ -312,6 +393,10 @@ namespace
 		/* SetSceneTransforms               */ {  0xFFC80,  0xFFDA0, 0x1998D0, 0x19AF00 },
 		/* ClearSceneDepth                  */ { 0x1184BB, 0x1185DB, 0x1BD89B, 0x1BF33B },
 
+		// FixWaterReflections
+		/* FindSector                       */ {  0x58420,  0x58540,  0x7AD40,  0x7B9D0 },
+		/* CollectVisibleSectors            */ { 0x121080, 0x1211A0, 0x1C7890, 0x1C9330 },
+
 		// FixKeyboardInputLanguage
 		/* GetDeviceObjectName              */ {  0x815A0,  0x816C0,  0xB52D0,  0xB6350 },
 		/* GetDeviceObjectDesc              */ {  0x81E10,  0x81F30,  0xB5DE0,  0xB6E10 },
@@ -390,7 +475,7 @@ namespace
 		// FixHardwareCursor
 		/* LoadCursorBitmapResource         */ {  0x84260,  0x84380,  0xB8B60,  0xB9BB0 },
 
-		// CacheShaderValidation
+		// CacheShaderValidation & CrashFixes
 		/* LoadShader                       */ { 0x105390, 0x1054B0, 0x1A0BC0, 0x1A21B0 },
 		/* ValidateTechnique                */ { 0x1052A0, 0x1053C0, 0x1A0AD0, 0x1A20C0 },
 
@@ -422,18 +507,95 @@ namespace
 		/* Console_UpdateObject             */ {  0x573E0,      0x0,  0x79900,  0x7A590 },
 
 		// ButtonGlyphs
-		/* TextureDataConstructor           */ {      0x0,      0x0, 0x186940,      0x0 },
-		/* TextureDataDestructor            */ {      0x0,      0x0, 0x186970,      0x0 },
-		/* ReadDDSTextureData               */ {      0x0,      0x0, 0x1D3BF0,      0x0 },
+		/* TextureDataConstructor           */ { 0x122FD0,      0x0, 0x186940,      0x0 },
+		/* TextureDataDestructor            */ { 0x123000,      0x0, 0x186970,      0x0 },
+		/* ReadDDSTextureData               */ { 0x123EC0,      0x0, 0x1D3BF0,      0x0 },
 
 		// DX12Mode
 		/* Direct3DCreate9Import            */ { 0x14C4E0, 0x14C4E0, 0x1EA654, 0x1EC668 },
+
+		// ExpansionsMenu
+		/* CommandLine                      */ { 0x1754B4,      0x0,      0x0,      0x0 },
+		/* WindowTitle                      */ { 0x16C2D4,      0x0,      0x0,      0x0 },
+		/* SetUserDirectory                 */ { 0x12C470,      0x0,      0x0,      0x0 },
+		/* ClientGlobals                    */ { 0x16C288,      0x0,      0x0,      0x0 },
+		/* ClientMgr                        */ { 0x16F94C,      0x0,      0x0,      0x0 },
+		/* ClientSoundMgr                   */ { 0x172B90,      0x0,      0x0,      0x0 },
+		/* CreateClientMgr                  */ {  0x10940,      0x0,      0x0,      0x0 },
+		/* InitClient                       */ {  0x7D800,      0x0,      0x0,      0x0 },
+		/* EndShell                         */ {   0xDD80,      0x0,      0x0,      0x0 },
+		/* TermRenderer                     */ {  0x84410,      0x0,      0x0,      0x0 },
+		/* TermClientMgr                    */ {  0x10980,      0x0,      0x0,      0x0 },
+		/* ClientMgrDestructor              */ {  0x10830,      0x0,      0x0,      0x0 },
+		/* ClientMgrDeleteCall              */ {  0x7DFEC,      0x0,      0x0,      0x0 },
+		/* GetFileMgr                       */ {  0x1C2B0,      0x0,      0x0,      0x0 },
+		/* CloseFileTree                    */ {  0x1C100,      0x0,      0x0,      0x0 },
+		/* FreeModelFiles                   */ { 0x147F30,      0x0,      0x0,      0x0 },
+		/* FreeVertexLayouts                */ { 0x14AF80,      0x0,      0x0,      0x0 },
+		/* FreeShaders                      */ { 0x14B080,      0x0,      0x0,      0x0 },
+		/* FreeShaderFiles                  */ { 0x14B970,      0x0,      0x0,      0x0 },
+		/* FreeMeshDeclarations             */ { 0x14B9B0,      0x0,      0x0,      0x0 },
+		/* FreeModelDeclarations            */ { 0x14B9C0,      0x0,      0x0,      0x0 },
+		/* ShaderListState                  */ { 0x1774E0,      0x0,      0x0,      0x0 },
+		/* BlurDeclaration                  */ { 0x1773C8,      0x0,      0x0,      0x0 },
+		/* DeclarationMap                   */ { 0x178378,      0x0,      0x0,      0x0 },
+		/* EraseDeclarations                */ { 0x1154E0,      0x0,      0x0,      0x0 },
+		/* DeclarationAddRef                */ { 0x1154B0,      0x0,      0x0,      0x0 },
+		/* DynamicTexturePool               */ { 0x16D07C,      0x0,      0x0,      0x0 },
+		/* ReleaseDynamicTexture            */ {  0xF7700,      0x0,      0x0,      0x0 },
+		/* ClientModel                      */ { 0x169F80,      0x0,      0x0,      0x0 },
+		/* ServerModel                      */ { 0x16BC84,      0x0,      0x0,      0x0 },
+		/* ClientPhysics                    */ { 0x169FB8,      0x0,      0x0,      0x0 },
+		/* ServerPhysics                    */ { 0x16BCA4,      0x0,      0x0,      0x0 },
+		/* ServerCommon                     */ { 0x16BC5C,      0x0,      0x0,      0x0 },
+		/* GameUtil                         */ { 0x16DF34,      0x0,      0x0,      0x0 },
+		/* TextureMgr                       */ { 0x16CFBC,      0x0,      0x0,      0x0 },
+		/* RegisterInterface                */ {  0x28660,      0x0,      0x0,      0x0 },
+		/* GetMasterDatabase                */ {  0x28A50,      0x0,      0x0,      0x0 },
+		/* ServerInterfaceParam             */ {   0x657D,      0x0,      0x0,      0x0 },
+		/* ServerShell1                     */ { 0x16F6DC,      0x0,      0x0,      0x0 },
+		/* ServerShell2                     */ { 0x171E78,      0x0,      0x0,      0x0 },
+		/* ServerShell3                     */ { 0x172314,      0x0,      0x0,      0x0 },
+		/* ServerShell4                     */ { 0x172478,      0x0,      0x0,      0x0 },
+		/* ServerShell5                     */ { 0x172578,      0x0,      0x0,      0x0 },
+		/* OnPrecreateCall1                 */ {  0x2068C,      0x0,      0x0,      0x0 },
+		/* OnPrecreateCall2                 */ {  0x57D83,      0x0,      0x0,      0x0 },
+		/* OnPrecreateCall3                 */ {  0x60748,      0x0,      0x0,      0x0 },
+		/* OnPrecreateCall4                 */ {  0x63298,      0x0,      0x0,      0x0 },
+		/* MoveServerObject                 */ {  0x67510,      0x0,      0x0,      0x0 },
+		/* ShaderParameterConstructor       */ { 0x106FA0,      0x0,      0x0,      0x0 },
+		/* SetNodeTransformsCall            */ { 0x10EAC4,      0x0,      0x0,      0x0 },
+		/* SetObjectTransformsCall          */ { 0x10FCBC,      0x0,      0x0,      0x0 },
+		/* GetMaterialPath                  */ {  0x361B0,      0x0,      0x0,      0x0 },
+		/* GetMaterialMgr                   */ { 0x103440,      0x0,      0x0,      0x0 },
+		/* LoadMaterial                     */ { 0x103240,      0x0,      0x0,      0x0 },
+		/* GetMaterialValue                 */ {  0xFF350,      0x0,      0x0,      0x0 },
+		/* ReleaseMaterial                  */ { 0x111A90,      0x0,      0x0,      0x0 },
+		/* FreeModel                        */ {  0x37100,      0x0,      0x0,      0x0 },
+		/* IsDrawnBefore                    */ { 0x10E070,      0x0,      0x0,      0x0 },
+		/* LoadChildModel                   */ {  0x31730,      0x0,      0x0,      0x0 },
+		/* LoadChildModelCall               */ {  0x32985,      0x0,      0x0,      0x0 },
+		/* ChildModelCountBits1             */ {  0x54D83,      0x0,      0x0,      0x0 },
+		/* ChildModelCountBits2             */ {  0x54DF0,      0x0,      0x0,      0x0 },
+		/* ChildModelCountBits3             */ {  0x64DEA,      0x0,      0x0,      0x0 },
+		/* CreateServerSound                */ {  0x71720,      0x0,      0x0,      0x0 },
+		/* CreateServerSoundCall            */ {  0x5AB17,      0x0,      0x0,      0x0 },
+		/* SetServerSoundVolume             */ {  0x5A7D0,      0x0,      0x0,      0x0 },
+		/* ServerMgr                        */ { 0x17258C,      0x0, 0x216654, 0x218674 },
+		/* GetServerSound                   */ {  0x72C40,      0x0,      0x0,      0x0 },
+		/* GetClientByIndex                 */ {  0x72B40,      0x0,      0x0,      0x0 },
+		/* WriteSound                       */ {  0x55220,      0x0,      0x0,      0x0 },
+		/* WriteBits                        */ {  0x49660,      0x0,      0x0,      0x0 },
+		/* ReadSound                        */ {  0x65750,      0x0,      0x0,      0x0 },
+		/* ReadSoundCall                    */ {   0xE790,      0x0,      0x0,      0x0 },
+		/* ReadBits                         */ {  0x49510,      0x0,      0x0,      0x0 },
+		/* SetClientSoundVolume             */ {  0x68BF0,      0x0,      0x0,      0x0 },
 	};
 }
 
 uintptr_t GetAddress(Addr id)
 {
-	uintptr_t offset = kAddressTable[static_cast<size_t>(id)][g_State.CurrentFEARGame];
+	uintptr_t offset = kAddressTable[static_cast<size_t>(id)][g_State.ExecutableGame];
 	if (offset == 0)
 		return 0;
 

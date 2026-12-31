@@ -376,8 +376,15 @@ namespace ScreenDisplayHook
     static bool __fastcall CScreenDisplay_Build_Hook(int* thisPtr, int)
     {
         // CScreenDisplay::OnFocus, taken from the vtable of the screen
-        if (!CScreenDisplay_OnFocus && !HookHelper::ApplyHook((void*)GetVirtualFunction(thisPtr, VTBL_SCREEN_ON_FOCUS), &CScreenDisplay_OnFocus_Hook, (LPVOID*)&CScreenDisplay_OnFocus))
-            return CScreenDisplay_Build(thisPtr);
+        if (!CScreenDisplay_OnFocus)
+        {
+            HookHelper::BeginBatch(true);
+            bool isHooked = HookHelper::ApplyHook((void*)GetVirtualFunction(thisPtr, VTBL_SCREEN_ON_FOCUS), &CScreenDisplay_OnFocus_Hook, (LPVOID*)&CScreenDisplay_OnFocus);
+            HookHelper::EndBatch();
+
+            if (!isHooked)
+                return CScreenDisplay_Build(thisPtr);
+        }
 
         int fontSize = GetLayoutInt32(thisPtr[SCREEN_LAYOUT_INDEX], "FontSize");
         if (fontSize <= 0)

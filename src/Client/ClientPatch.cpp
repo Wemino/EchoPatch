@@ -40,6 +40,7 @@
 #include "Misc/WindowProcHook.cpp"
 #include "../Engine/Console/ConsoleMgr.cpp"
 #include "../Engine/Display/CustomFOV.cpp"
+#include "../Engine/SkipIntro/SkipIntro.cpp"
 
 static void ApplyHighFPSFixesClientPatch()
 {
@@ -176,6 +177,18 @@ static void ApplySkipSplashScreenClientPatch()
     }
 }
 
+static void ApplySkipIntroClientPatch()
+{
+    if (!CreateVideoTexture) return;
+
+    DWORD addr = ScanModuleSignature(g_State.GameClient, "83 7C 24 04 09 56 8B F1 75 06 32 C0 5E C2 04 00 8B 0D", "PreMovieState");
+
+    if (addr != 0)
+    {
+        HookHelper::ApplyHook((void*)addr, &PreMovieState_Hook, (LPVOID*)&PreMovieState);
+    }
+}
+
 static void ApplyEnablePersistentWorldStateClientPatch()
 {
     if (!EnablePersistentWorldState) return;
@@ -255,7 +268,6 @@ static void ApplySavePersistentWorldStateClientPatch()
     sfxMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_ShellCasingSFX + 0x11);
     modelDecalMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_BuildClientSaveMsg + 0x11);
     shatterEffectMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_ShatterWorldModel + 0x3);
-    findObjectsInBoxOffset = MemoryHelper::ReadMemory<DWORD>(addr_ModelDecalMgrUpdate + 0x4);
     randImportAddr = MemoryHelper::ReadMemory<DWORD>(addr_ShatterRand + 0x7);
     pLTDatabaseAddr = MemoryHelper::ReadMemory<DWORD>(addr_DecalMgrSave + 0x61);
     pPhysicsLTAddr = MemoryHelper::ReadMemory<DWORD>(addr_DecalMgrSave + 0x107);
@@ -555,6 +567,7 @@ static void ApplySSAAScaleClientPatch()
 
 	cameraRenderTargetCheckAddr = addr_Camera_UpdateRenderTarget + 0x32;
 	memcpy(cameraRenderTargetCheck, (void*)cameraRenderTargetCheckAddr, sizeof(cameraRenderTargetCheck));
+	cameraRenderTargetScale = 1.0f;
 }
 
 static void ApplyDisplayMenuClientPatch()
@@ -566,7 +579,7 @@ static void ApplyDisplayMenuClientPatch()
 
 static void ApplyMenuPagesClientPatch()
 {
-	if (!SDLGamepadSupport && !EchoPatchMenu) return;
+	if (!SDLGamepadSupport && !EchoPatchMenu && !Expansions::IsMenuAvailable()) return;
 
 	MenuPages::InstallHook();
 }
@@ -576,6 +589,14 @@ static void ApplyEnableCustomMaxWeaponCapacityClientPatch()
     if (!EnableCustomMaxWeaponCapacity) return;
 
     DWORD addr_GetWeaponCapacity = ScanModuleSignature(g_State.GameClient, "CC 8B 41 48 8B 0D", "GetWeaponCapacity");
+    DWORD addr_InitCommandsFirstWeapon = ScanModuleSignature(g_State.GameClient, "1E 00 00 00 AA 88 5C 24 ?? E8 ?? ?? ?? ?? 84 C0 0F 86", "InitCommandsFirstWeapon");
+    DWORD addr_InitCommandsNextWeapon = ScanModuleSignature(g_State.GameClient, "89 7C 24 ?? E8 ?? ?? ?? ?? 38 44 24 ?? 0F 82 ?? FF FF FF", "InitCommandsNextWeapon");
+
+    if (addr_InitCommandsFirstWeapon != 0 && addr_InitCommandsNextWeapon != 0)
+    {
+        MemoryHelper::MakeCALL(addr_InitCommandsFirstWeapon + 0x9, reinterpret_cast<uintptr_t>(&GetWeaponKeyCount_Hook));
+        MemoryHelper::MakeCALL(addr_InitCommandsNextWeapon + 0x4, reinterpret_cast<uintptr_t>(&GetWeaponKeyCount_Hook));
+    }
 
     if (addr_GetWeaponCapacity != 0)
     {
@@ -762,6 +783,25 @@ static void ApplySoundFixesClientPatch()
     CollisionResponseIsDone = reinterpret_cast<decltype(CollisionResponseIsDone)>(MemoryHelper::ResolveRelativeAddress(addr_CollisionActorHandleCollision, 0x34));
     CollisionResponseInit = reinterpret_cast<decltype(CollisionResponseInit)>(MemoryHelper::ResolveRelativeAddress(addr_CollisionActorHandleCollision, 0x82));
     MemoryHelper::MakeJMP(addr_CollisionActorHandleCollision, reinterpret_cast<uintptr_t>(&CollisionActorHandleCollision_Hook));
+}
+
+static void ApplyExitWorldHook()
+{
+	if (!CrashFixes && !ExpansionsMenu) return;
+
+	if (g_State.CurrentFEARGame == FEARMP) return;
+
+	DWORD addr_TermClientFXMgr = ScanModuleSignature(g_State.GameClient, "53 56 57 8B F9 8B 77 24 8D 5F 20 3B F3 74 13 90 8B 46 08 8B 76 04 50 8B CF E8 ?? ?? ?? ?? 3B F3 75 EE 8B 77 2C", "TermClientFXMgr");
+	DWORD addr_ShutdownWorldFX = ScanModuleSignature(g_State.GameClient, "8D 8E ?? ?? 00 00 E8 ?? ?? ?? ?? 8D 8E ?? ?? 00 00 E8 ?? ?? ?? ?? 8B 8E ?? ?? 00 00 8B 01 3B C1 89 44 24 0C 5F 74 1D 8B 48 14 E8", "ShutdownWorldFX");
+
+	if (addr_TermClientFXMgr != 0 && addr_ShutdownWorldFX != 0)
+	{
+		TermClientFXMgr = reinterpret_cast<decltype(TermClientFXMgr)>(addr_TermClientFXMgr);
+		simulationTimeFXMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_ShutdownWorldFX + 0x2);
+		realTimeFXMgrOffset = MemoryHelper::ReadMemory<DWORD>(addr_ShutdownWorldFX + 0xD);
+		MemoryHelper::MakeCALL(addr_ShutdownWorldFX + 0x2A, addr_TermClientFXMgr);
+		HookHelper::ApplyHook((void*)(addr_ShutdownWorldFX - 0x9B), &OnExitWorld_Hook, (LPVOID*)&OnExitWorld);
+	}
 }
 
 static void ApplyCrashFixesClientPatch()
@@ -1074,9 +1114,14 @@ static void ApplyDebugToolsClientPatch()
 		MemoryHelper::MakeCALL(addr_Perturb + 0x18, reinterpret_cast<uintptr_t>(&CalculateTurningPerturb_Hook));
 	}
 
-	Console::AddUpdateCallback(&DebugTools::Update);
-	Console::AddOverlay(&DebugTools::IsLineViewActive, &DebugTools::RenderLineView);
-	Console::AddOverlay(&DebugTools::IsPerturbPanelActive, &DebugTools::RenderPerturbPanel);
+	static bool isRegistered = false;
+	if (!isRegistered)
+	{
+		isRegistered = true;
+		Console::AddUpdateCallback(&DebugTools::Update);
+		Console::AddOverlay(&DebugTools::IsLineViewActive, &DebugTools::RenderLineView);
+		Console::AddOverlay(&DebugTools::IsPerturbPanelActive, &DebugTools::RenderPerturbPanel);
+	}
 }
 
 static void ApplyClientFXHook()
@@ -1165,7 +1210,7 @@ static void ApplyWindowProcHook()
 
 static void ApplyMenuStringsHook()
 {
-	if (!SDLGamepadSupport && !FPSLimitMenuOption && !EchoPatchMenu && !DisplayModeMenuOption) return;
+	if (!SDLGamepadSupport && !FPSLimitMenuOption && !EchoPatchMenu && !DisplayModeMenuOption && !Expansions::IsMenuAvailable()) return;
 
 	DWORD addr_DEditLoadModule = ScanModuleSignature(g_State.GameClient, "83 C4 04 84 C0 75 17 8B 4C 24 04", "DEditLoadModule");
 
@@ -1199,14 +1244,94 @@ static void ApplyOnGroundHook()
 	}
 }
 
+void ResetClientState()
+{
+	g_State.inputMgr = 0;
+	g_State.pBindMgr = 0;
+	g_State.pUseCursor = 0;
+	g_State.pCurrentType = 0;
+	g_State.pIsMsgBoxVisible = nullptr;
+	g_State.pAimMgr = nullptr;
+	g_State.CHUDWeaponList = 0;
+	g_State.CHUDGrenadeList = 0;
+	g_State.CPlayerInventory = 0;
+	g_State.ssaaRenderTarget = 0;
+	g_State.interfaceResMgrAddr = 0;
+	g_State.isPlaying = false;
+	g_State.isPauseMenuOpen = false;
+	g_State.isInLevel = false;
+	g_State.isClientSlowMoTracked = false;
+	g_State.hasButtonGlyphs = false;
+	g_State.appliedCustomMaxWeaponCapacity = false;
+	g_State.loadedSaveFilePath.clear();
+
+	layoutValues.clear();
+	dialogueTextFits[0] = dialogueTextFits[1] = {};
+	updateHUD = false;
+	CHUDMgr = 0;
+	CHUDPaused = 0;
+	CHUDNavMarkerMgr = 0;
+
+	glyphStrings.clear();
+	glyphTexture = 0;
+	isGlyphTextureCreated = false;
+	menuPromptsString = 0;
+	isMenuPromptsVisible = false;
+	userProfile = 0;
+	bindMgr = 0;
+
+	stringDatabase = 0;
+	statisticsStrings[0] = statisticsStrings[1] = 0;
+	isStatisticsPending = false;
+	isStatisticsVisible = false;
+
+	pUpperAnimationContext = 0;
+	hiddenWeapon = 0;
+	trackedBody = 0;
+	unlockedContexts.clear();
+	waveUpdateAccumulators.clear();
+	materialRenderTargets.clear();
+	highResolutionRenderTargetGroups.clear();
+	persistentFXInfos.clear();
+	persistentShatterInfos.clear();
+	persistentDecalMaterials.clear();
+
+	ScreenDisplayHook::s_screenDisplay = nullptr;
+	ScreenDisplayHook::s_fpsLimitCycle = nullptr;
+	ScreenDisplayHook::s_displayModeCycle = nullptr;
+	ScreenDisplayHook::s_isScreenFocused = false;
+	ScreenDisplayHook::CScreenDisplay_OnFocus = nullptr;
+	ScreenHelper::s_isInitialized = false;
+	MenuPages::s_optionsScreenId = -1;
+	MenuPages::CScreenOptions_OnCommand = nullptr;
+	MenuPages::CScreenMain_OnCommand = nullptr;
+	for (MenuPages::MenuPage& page : MenuPages::s_pages)
+	{
+		page.screen = nullptr;
+		page.gameVtable = nullptr;
+	}
+
+	for (MenuOptions::Option& option : MenuOptions::s_options)
+	{
+		option.control = nullptr;
+	}
+
+	DebugTools::isInstalled = false;
+	DebugTools::isScreenShotMode = false;
+	DebugTools::isNoclip = false;
+	DebugTools::hudMgr = 0;
+	DebugTools::accuracyMgr = 0;
+	DebugTools::checkedCamera = 0;
+}
 
 void ApplyClientPatch()
 {
-	HookHelper::BeginBatch();
+	HookHelper::BeginBatch(true);
 	ApplyHighFPSFixesClientPatch();
 	ApplyMouseAimMultiplierClientPatch();
 	ApplyDisableXPWidescreenFilteringClientPatch();
 	ApplySkipSplashScreenClientPatch();
+	ApplySkipIntroClientPatch();
 	ApplyEnablePersistentWorldStateClientPatch();
 	ApplySavePersistentWorldStateClientPatch();
 	ApplyInfiniteFlashlightClientPatch();
@@ -1224,6 +1349,7 @@ void ApplyClientPatch()
 	ApplyWeaponFixesClientPatch();
 	ApplyEffectFixesClientPatch();
 	ApplySoundFixesClientPatch();
+	ApplyExitWorldHook();
 	ApplyCrashFixesClientPatch();
 	ApplyFixAspectRatioBlurClientPatch();
 	ApplyFixCameraPitchSnapClientPatch();

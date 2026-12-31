@@ -6,9 +6,9 @@
 #include "../../Controller/Controller.hpp"
 #include "MenuOptions.cpp"
 
-// ===================================================================================
-//  SDLGamepadSupport & FPSLimitMenuOption & EchoPatchMenu & DisplayModeMenuOption
-// ===================================================================================
+// ===================================================================================================
+//  SDLGamepadSupport & FPSLimitMenuOption & EchoPatchMenu & DisplayModeMenuOption & ExpansionsMenu
+// ===================================================================================================
 
 static int stringDatabase = 0;
 static const char* const inputStrings[] = { "IDS_QUICKSAVE", "ScreenFailure_PressAnyKey" };
@@ -70,6 +70,13 @@ static constexpr MenuString MenuStrings[] =
 	{ "IDS_HELP_GIB_FREQUENCY_CAP", L"How many kills have to pass after a body gibs before another body can gib. 0 removes the limit, the game uses 5." },
 	{ "IDS_HELP_ACCURACY_PENALTY", L"Off removes the spread from moving, turning and recoil, as if zoomed in and standing still." },
 	{ "IDS_HELP_MISSION_STATISTICS", L"Shows the accuracy, kills, head shots and times hit of the finished mission on the loading screen of the next one." },
+
+	{ "IDS_HELP_EXPANSIONS", L"Play F.E.A.R., Extraction Point or Perseus Mandate." },
+	{ "IDS_HELP_PLAY_FEAR", L"Go back to F.E.A.R." },
+	{ "IDS_HELP_PLAY_FEARXP", L"Play F.E.A.R. Extraction Point." },
+	{ "IDS_HELP_PLAY_FEARXP2", L"Play F.E.A.R. Perseus Mandate." },
+	{ "IDS_HELP_STARTUP_GAME", L"What to start when starting the game." },
+	{ "IDS_HELP_SKIP_INTRO_ON_GAME_SWITCH", L"Goes straight to the main menu when changing the game from this menu." },
 
 	{ "IDS_SELECT", L"Select" },
 	{ "IDS_CATEGORY", L"Category" },
@@ -172,7 +179,9 @@ static bool __stdcall DEditLoadModule_Hook(const char* pszProjectPath)
 		int vTable = MemoryHelper::ReadMemory<int>(StringEditRuntime);
 		int pLoadString = MemoryHelper::ReadMemory<int>(vTable + 0x1C);
 
+		HookHelper::BeginBatch(true);
 		HookHelper::ApplyHook((void*)pLoadString, &LoadGameString_Hook, (LPVOID*)&LoadGameString);
+		HookHelper::EndBatch();
 	}
 
 	return res;

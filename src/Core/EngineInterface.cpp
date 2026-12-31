@@ -34,10 +34,12 @@ namespace EngineInterface
         LinkObjRef,
         GetRenderer,
         GetCustomRender,
+        FindObjectsInBox,
         SendToServer,
 
         // Server
         GetClientObject,
+        FindNamedObjects,
         GetObjectName,
         GetClassName,
 
@@ -64,8 +66,10 @@ namespace EngineInterface
         /* LinkObjRef                 */ { 0x140, 0x140, 0x140, 0x144 },
         /* GetRenderer                */ { 0x16C, 0x16C, 0x16C, 0x170 },
         /* GetCustomRender            */ { 0x170, 0x170, 0x170, 0x174 },
+        /* FindObjectsInBox           */ { 0x17C, 0x17C, 0x180, 0x184 },
         /* SendToServer               */ { 0x1B4, 0x1B4, 0x1B4, 0x1B8 },
         /* GetClientObject            */ { 0x188, 0x188, 0x188, 0x18C },
+        /* FindNamedObjects           */ { 0x1B8, 0x1B8, 0x1B8, 0x1BC },
         /* GetObjectName              */ { 0x1BC, 0x1BC, 0x1BC, 0x1C0 },
         /* GetClassName               */ { 0x1D4, 0x1D4, 0x1D4, 0x1D8 },
     };
@@ -136,6 +140,11 @@ namespace EngineInterface
     constexpr DWORD Renderer_WorldToScreen = 0x34;
     constexpr DWORD Renderer_MakeCubicEnvMap = 0x58;
 
+    // Sound manager
+    constexpr DWORD SoundMgr_GetVolume = 0x3C;
+    constexpr DWORD SoundMgr_SetVolume = 0x40;
+    constexpr DWORD SoundMgr_UpdateVolumeSettings = 0x44;
+
     // Custom render
     constexpr DWORD CustomRender_SetVisBoundingSphere = 0x0C;
 
@@ -204,7 +213,7 @@ namespace EngineInterface
 
     inline DWORD GetSlotOffset(Slot slot)
     {
-        return kSlotTable[static_cast<size_t>(slot)][g_State.CurrentFEARGame];
+        return kSlotTable[static_cast<size_t>(slot)][g_State.ExecutableGame];
     }
 
     inline DWORD GetVirtual(DWORD object, DWORD offset)
@@ -216,6 +225,13 @@ namespace EngineInterface
     inline Ret Call(DWORD object, Slot slot, Args... args)
     {
         return reinterpret_cast<Ret(__thiscall*)(DWORD, Args...)>(GetVirtual(object, GetSlotOffset(slot)))(object, args...);
+    }
+
+    template <typename Ret, typename... Args>
+    inline Ret CallGame(DWORD object, Slot slot, Args... args)
+    {
+        DWORD offset = kSlotTable[static_cast<size_t>(slot)][g_State.CurrentFEARGame];
+        return reinterpret_cast<Ret(__thiscall*)(DWORD, Args...)>(GetVirtual(object, offset))(object, args...);
     }
 
     template <typename Ret, typename... Args>
@@ -238,7 +254,7 @@ namespace EngineInterface
 
     inline int HandleToObject(int hObject)
     {
-        return CallServerMember<int>(g_State.IsExpansion() ? 0x5C : 0x60, hObject);
+        return CallServerMember<int>(g_State.IsExpansionExecutable() ? 0x5C : 0x60, hObject);
     }
 
     template <typename Fn>
@@ -255,11 +271,11 @@ namespace EngineInterface
         }
     }
 
-    // A game is running when the server console exists
+    // A game is running when the server manager exists
     inline bool IsServerRunning()
     {
-        DWORD serverConsole = GetAddress(Addr::Console_ServerManager);
-        return serverConsole && *reinterpret_cast<DWORD*>(serverConsole) != 0;
+        DWORD serverMgr = GetAddress(Addr::ServerMgr);
+        return serverMgr && *reinterpret_cast<DWORD*>(serverMgr) != 0;
     }
 
     // Console variables of the client or the server interface

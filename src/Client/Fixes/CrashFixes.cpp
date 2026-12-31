@@ -3,6 +3,21 @@
 #include "../../Globals.cpp"
 #include "../Client.cpp"
 
+static DWORD simulationTimeFXMgrOffset = 0;
+static DWORD realTimeFXMgrOffset = 0;
+
+// ===========================
+// CrashFixes & ExpansionsMenu
+// ===========================
+
+static void __fastcall OnExitWorld_Hook(int thisPtr, int)
+{
+	OnExitWorld(thisPtr);
+
+	TermClientFXMgr(thisPtr + simulationTimeFXMgrOffset);
+	TermClientFXMgr(thisPtr + realTimeFXMgrOffset);
+}
+
 // ===========================
 // CrashFixes
 // ===========================

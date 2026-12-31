@@ -21,7 +21,7 @@ static HMODULE WINAPI LoadSoundDriver_Hook(LPCSTR lpLibFileName)
         MemoryHelper::ReplaceImport(soundDriver, "LoadLibraryA", &LoadLibraryA_Hook);
     }
 
-    if (FixSoundWindow && g_State.CurrentFEARGame == FEARXP)
+    if (FixSoundWindow && g_State.ExecutableGame == FEARXP)
     {
         MemoryHelper::ReplaceImport(soundDriver, "FindWindowA", &FindWindowA_Hook);
     }

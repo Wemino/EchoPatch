@@ -132,7 +132,6 @@ static DWORD pPhysicsLTAddr = 0;
 static DWORD sfxMgrOffset = 0;
 static DWORD modelDecalMgrOffset = 0;
 static DWORD shatterEffectMgrOffset = 0;
-static DWORD findObjectsInBoxOffset = 0;
 static DWORD randImportAddr = 0;
 static uint32_t shatterRandState = 0;
 
@@ -1018,7 +1017,7 @@ static void RestorePersistentFX()
 		else if (record.parent == PersistentFXParent::Object || record.parent == PersistentFXParent::Node)
 		{
 			float halfDims[3] = { record.parentDims[0] + 32.0f, record.parentDims[1] + 32.0f, record.parentDims[2] + 32.0f };
-			EngineInterface::CallOffset<int>(client, findObjectsInBoxOffset, (const float*)record.parentPos, (const float*)halfDims, &FindPersistentFXParentCB, (void*)&search);
+			EngineInterface::Call<int>(client, EngineInterface::Slot::FindObjectsInBox, (const float*)record.parentPos, (const float*)halfDims, &FindPersistentFXParentCB, (void*)&search);
 
 			// The objects still not found after a few seconds are gone
 			if (!search.hResult && !isLastTry) return false;

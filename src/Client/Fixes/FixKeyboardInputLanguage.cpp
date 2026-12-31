@@ -56,8 +56,6 @@ static void __fastcall LoadUserProfile_Hook(int thisPtr, int, bool bLoadDefaults
 	lastDefaultKeyCommand = UINT_MAX;
 	LoadUserProfile(thisPtr, bLoadDefaults, bLoadDisplaySettings);
 	g_State.isLoadingDefault = false;
-	g_State.defaultKeyInputMgr = 0;
-	g_State.isDefaultKeyUnresolved = false;
 }
 
 static bool __fastcall RestoreDefaults_Hook(int thisPtr, int, uint8_t nFlags)
@@ -66,47 +64,58 @@ static bool __fastcall RestoreDefaults_Hook(int thisPtr, int, uint8_t nFlags)
 	lastDefaultKeyCommand = UINT_MAX;
 	bool res = RestoreDefaults(thisPtr, nFlags);
 	g_State.isLoadingDefault = false;
-	g_State.defaultKeyInputMgr = 0;
-	g_State.isDefaultKeyUnresolved = false;
 	return res;
+}
+
+static uint8_t GetDefaultKey(unsigned int command)
+{
+	bool isFirstBinding = command != lastDefaultKeyCommand;
+	lastDefaultKeyCommand = command;
+
+	auto it = defaultKeyMap.find(command);
+	return isFirstBinding && it != defaultKeyMap.end() ? it->second : 0;
 }
 
 // pBinding is a CBindMgr::SBinding: device, object, command, then 8 floats
 static void __fastcall SetBinding_Hook(int thisPtr, int, const DWORD* pBinding, bool bOverwrite)
 {
-	int inputMgr = g_State.defaultKeyInputMgr;
-	bool isUnresolved = g_State.isDefaultKeyUnresolved;
-	g_State.defaultKeyInputMgr = 0;
-	g_State.isDefaultKeyUnresolved = false;
+	bool isUnresolved = g_State.isKeyUnresolved;
+	g_State.isKeyUnresolved = false;
 
-	// Only the binding made from the last default key lookup, see GetDeviceObjectDesc_Hook
-	if (inputMgr == 0 || pBinding[0] != g_State.defaultKeyDevice || pBinding[1] != g_State.defaultKeyObject)
+	uintptr_t keyboard = g_State.inputMgr != 0 ? GetKeyboardDevice(g_State.inputMgr, pBinding[0]) : 0;
+	if (keyboard == 0)
 	{
 		SetBinding(thisPtr, pBinding, bOverwrite);
 		return;
 	}
 
-	// Only the command's first keyboard binding takes the default key
-	unsigned int command = pBinding[2];
-	bool isFirstBinding = command != lastDefaultKeyCommand;
-	lastDefaultKeyCommand = command;
+	DWORD binding[11];
+	memcpy(binding, pBinding, sizeof(binding));
 
-	auto it = defaultKeyMap.find(command);
-	uintptr_t keyboard = GetKeyboardDevice(inputMgr, pBinding[0]);
+	// 'm_fDeadZoneValue' is unused for keys, it keeps the scan code because the names change with the layout
+	float& scanCode = reinterpret_cast<float&>(binding[8]);
+	uint8_t dikCode = static_cast<uint8_t>(scanCode);
 	unsigned int object = 0;
 
-	if (isFirstBinding && it != defaultKeyMap.end() && keyboard != 0 && FindDIKInTable(keyboard, it->second, &object))
+	if (g_State.isLoadingDefault)
 	{
-		DWORD binding[11];
-		memcpy(binding, pBinding, sizeof(binding));
+		dikCode = GetDefaultKey(binding[2]);
+	}
+	else if (dikCode == 0 && isUnresolved && g_State.IsExpansion() && (binding[2] == 15 || binding[2] == 71 || binding[2] == 106))
+	{
+		dikCode = defaultKeyMap.at(binding[2]);
+	}
+
+	if (dikCode != 0 && FindDIKInTable(keyboard, dikCode, &object))
+	{
 		binding[1] = object;
-		SetBinding(thisPtr, binding, bOverwrite);
+	}
+	else if (isUnresolved)
+	{
+		// The key name wasn't found, the game skips this binding
 		return;
 	}
 
-	// The key name wasn't found, the game skips this binding
-	if (isUnresolved)
-		return;
-
-	SetBinding(thisPtr, pBinding, bOverwrite);
+	scanCode = MemoryHelper::ReadMemory<uint8_t>(MemoryHelper::ReadMemory<uintptr_t>(keyboard + 0x10) + 0x20 * binding[1] + 0x1);
+	SetBinding(thisPtr, binding, bOverwrite);
 }

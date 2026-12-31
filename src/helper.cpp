@@ -278,15 +278,6 @@ namespace MemoryHelper
 
 namespace SystemHelper
 {
-	inline void SimulateSpacebarPress(HWND phWnd)
-	{
-		if (phWnd)
-		{
-			PostMessage(phWnd, WM_KEYDOWN, VK_SPACE, 0);
-			PostMessage(phWnd, WM_KEYUP, VK_SPACE, 0);
-		}
-	}
-
 	static DWORD GetCurrentDisplayFrequency()
 	{
 		DEVMODE devMode = {};
@@ -343,6 +334,7 @@ namespace IniHelper
 {
 	inline std::unique_ptr<mINI::INIFile> iniFile;
 	inline mINI::INIStructure iniReader;
+	inline mINI::INIStructure iniSaved;
 
 	inline void Init(bool lookUp)
 	{
@@ -355,13 +347,37 @@ namespace IniHelper
 				iniPath = parentPath;
 			}
 		}
-		iniFile = std::make_unique<mINI::INIFile>(iniPath);
+		iniFile = std::make_unique<mINI::INIFile>(std::filesystem::absolute(iniPath));
 		iniFile->read(iniReader);
+		iniSaved = iniReader;
 	}
 
 	inline bool Save()
 	{
-		return iniFile && iniFile->write(iniReader);
+		if (!iniFile) return false;
+
+		// The file can have been edited while the game was running
+		mINI::INIStructure current;
+		if (!iniFile->read(current))
+		{
+			current = iniReader;
+		}
+
+		for (const auto& [section, keys] : iniReader)
+		{
+			for (const auto& [key, value] : keys)
+			{
+				if (iniSaved[section][key] == value) continue;
+
+				current[section][key] = value;
+			}
+		}
+
+		if (!iniFile->write(current))
+			return false;
+
+		iniSaved = iniReader;
+		return true;
 	}
 
 	inline float ReadFloat(const char* sectionName, const char* valueName, float defaultValue)
@@ -419,6 +435,9 @@ namespace HookHelper
 	inline int batchDepth = 0;
 	inline std::unordered_map<LPVOID, ReplaceableHook> replaceableHooks;
 	inline std::vector<LPVOID> reusedHooks;
+	inline std::vector<LPVOID> gameHooks;
+	inline std::unordered_set<LPVOID> unloadedHooks;
+	inline bool isGameBatch = false;
 
 	static bool CheckStatus(MH_STATUS status, const char* format, const void* target = nullptr)
 	{
@@ -459,15 +478,18 @@ namespace HookHelper
 	}
 
 	// Hooks are written by 'EndBatch', a signature can be searched again until then
-	static void BeginBatch()
+	static void BeginBatch(bool isGameDLL = false)
 	{
 		batchDepth++;
+		isGameBatch |= isGameDLL;
 	}
 
 	static void EndBatch()
 	{
 		if (--batchDepth > 0 || !isMHInitialized)
 			return;
+
+		isGameBatch = false;
 
 		// MinHook has them as enabled, only the jump is missing
 		for (LPVOID addr : reusedHooks)
@@ -484,11 +506,53 @@ namespace HookHelper
 		return batchDepth > 0 ? MH_QueueEnableHook(target) : MH_EnableHook(target);
 	}
 
+	static void RemoveHook(LPVOID addr)
+	{
+		uint8_t code[5];
+		memcpy(code, addr, sizeof(code));
+
+		// 'MH_RemoveHook' writes the first bytes of the old function, another DLL can be at this address
+		if (MH_RemoveHook(addr) == MH_OK && code[0] != 0xE9)
+		{
+			MemoryHelper::WriteMemoryRaw(reinterpret_cast<uintptr_t>(addr), code, sizeof(code));
+		}
+	}
+
+	static void RemoveGameHooks()
+	{
+		for (LPVOID addr : gameHooks)
+		{
+			replaceableHooks.erase(addr);
+
+			// MinHook can't remove a hook of an unloaded DLL
+			HMODULE module = nullptr;
+			if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCSTR>(addr), &module))
+			{
+				RemoveHook(addr);
+			}
+			else
+			{
+				unloadedHooks.insert(addr);
+			}
+		}
+		gameHooks.clear();
+	}
+
 	static bool ApplyHook(void* addr, LPVOID hookFunc, LPVOID* originalFunc)
 	{
 		if (!InitializeMinHook()) return false;
 
 		EnsureExecutable(addr);
+
+		if (isGameBatch)
+		{
+			gameHooks.push_back(addr);
+		}
+
+		if (unloadedHooks.erase(addr))
+		{
+			RemoveHook(addr);
+		}
 
 		return CheckStatus(MH_CreateHook(addr, hookFunc, originalFunc), "Failed to create hook at address: %p", addr)
 			&& CheckStatus(EnableHook(addr), "Failed to enable hook at address: %p", addr);
@@ -508,15 +572,7 @@ namespace HookHelper
 			return true;
 		}
 
-		uint8_t code[5];
-		memcpy(code, addr, sizeof(code));
-
-		// 'MH_RemoveHook' writes the first bytes of the old function, another DLL can be at this address
-		if (MH_RemoveHook(addr) == MH_OK && code[0] != 0xE9)
-		{
-			MemoryHelper::WriteMemoryRaw(reinterpret_cast<uintptr_t>(addr), code, sizeof(code));
-		}
-
+		RemoveHook(addr);
 		memcpy(hook.code, addr, sizeof(hook.code));
 		hook.hookFunc = ApplyHook(addr, hookFunc, originalFunc) ? hookFunc : nullptr;
 		hook.originalFunc = *originalFunc;

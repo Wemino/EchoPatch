@@ -11,6 +11,7 @@
 #include "Engine/DX12/DX12Mode.cpp"
 #include "Engine/Extra/DisablePunkBuster.cpp"
 #include "Engine/Extra/EnableCrashHandler.cpp"
+#include "Engine/Extra/ExpansionsMenu.cpp"
 #include "Engine/Extra/LoadASIPlugins.cpp"
 #include "Engine/Extra/RedirectSaveFolder.cpp"
 #include "Engine/Fixes/CacheShaderValidation.cpp"
@@ -26,6 +27,7 @@
 #include "Engine/Fixes/FixSoundWindow.cpp"
 #include "Engine/Fixes/FixSoundWrapperLoading.cpp"
 #include "Engine/Fixes/FixTranslucentRendering.cpp"
+#include "Engine/Fixes/FixWaterReflections.cpp"
 #include "Engine/Fixes/FixZFighting.cpp"
 #include "Engine/Fixes/HardwareVertexProcessing.cpp"
 #include "Engine/Fixes/HavokPhysicsFix.cpp"
@@ -179,6 +181,9 @@ static void ReadConfig()
     EnableCrashHandler = IniHelper::ReadInteger("Extra", "EnableCrashHandler", 1) == 1;
     LoadASIPlugins = IniHelper::ReadInteger("Extra", "LoadASIPlugins", 1) == 1;
     EchoPatchMenu = IniHelper::ReadInteger("Extra", "EchoPatchMenu", 1) == 1;
+    ExpansionsMenu = g_State.ExecutableGame == FEAR && IniHelper::ReadInteger("Extra", "ExpansionsMenu", 1) == 1;
+    StartupGame = std::clamp(IniHelper::ReadInteger("Extra", "StartupGame", 0), 0, 2);
+    SkipIntroOnGameSwitch = IniHelper::ReadInteger("Extra", "SkipIntroOnGameSwitch", 1) == 1;
     ShowErrors = IniHelper::ReadInteger("Extra", "ShowErrors", 1) == 1;
 
     // Get screen resolution
@@ -200,16 +205,6 @@ static void ReadConfig()
     {
         g_State.isBorderless = true;
         ForceWindowed = true;
-    }
-
-    // Check if we should skip everything directly
-    if (!SkipAllIntro && g_State.IsOriginalGame())
-    {
-        SkipAllIntro = SkipSierraIntro && SkipMonolithIntro && SkipWBGamesIntro && SkipNvidiaIntro;
-    }
-    else if (!SkipAllIntro && g_State.IsExpansion())
-    {
-        SkipAllIntro = SkipSierraIntro && SkipMonolithIntro && SkipNvidiaIntro && SkipTimegateIntro && SkipDellIntro;
     }
 
     // The console is not available in multiplayer
@@ -339,6 +334,8 @@ static void Init()
 
     ApplyEnableCrashHandler();
 
+    ApplyExpansionsMenu();
+
     // Before the fixes, it turns off the ones for Direct3D 9 drivers
     ApplyDX12Mode();
 
@@ -354,6 +351,7 @@ static void Init()
     ApplyFixNvidiaShadowCorruption();
     ApplyFixTranslucentRendering();
     ApplyFixZFighting();
+    ApplyFixWaterReflections();
     ApplyFixAspectRatioBlur();
     ApplyFastVRAMDetection();
     ApplyFixRAMDetection();
@@ -406,6 +404,11 @@ static HWND WINAPI CreateWindowExA_Hook(DWORD dwExStyle, LPCSTR lpClassName, LPC
         Init();
         isInit = true;
 
+        if (g_State.CurrentFEARGame != g_State.ExecutableGame)
+        {
+            lpWindowName = Expansions::GetWindowTitle(g_State.CurrentFEARGame);
+        }
+
         if (WindowedFixes)
         {
             dwStyle = WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
@@ -413,6 +416,7 @@ static HWND WINAPI CreateWindowExA_Hook(DWORD dwExStyle, LPCSTR lpClassName, LPC
 
         g_State.hWnd = ori_CreateWindowExA(dwExStyle, lpClassName, lpWindowName, dwStyle, X, Y, nWidth, nHeight, hWndParent, hMenu, hInstance, lpParam);
         InitConsole(lpClassName);
+        InitExpansionsMenu();
         return g_State.hWnd;
     }
 

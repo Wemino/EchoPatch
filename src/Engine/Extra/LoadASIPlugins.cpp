@@ -11,7 +11,7 @@ static std::filesystem::path GetPluginsFolder()
 {
 	const std::filesystem::path modulePath = SystemHelper::GetModulePath();
 
-	return (g_State.IsExpansion() ? modulePath.parent_path() : modulePath) / "plugins";
+	return (g_State.IsExpansionExecutable() ? modulePath.parent_path() : modulePath) / "plugins";
 }
 
 static void ApplyLoadASIPlugins()

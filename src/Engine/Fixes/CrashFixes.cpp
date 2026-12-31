@@ -230,7 +230,7 @@ static void ApplyShaderMemoryFix()
     MemoryHelper::WriteMemory<uint16_t>(addr_ShaderParameterNames + 0x2, 0x0481);
     MemoryHelper::WriteMemory<uint16_t>(addr_ShaderParameterNames + 0x2E6, 0x0481);
 
-    HMODULE d3dx = GetModuleHandleA(g_State.CurrentFEARGame == FEARXP2 ? "d3dx9_32.dll" : "d3dx9_27.dll");
+    HMODULE d3dx = GetModuleHandleA(g_State.ExecutableGame == FEARXP2 ? "d3dx9_32.dll" : "d3dx9_27.dll");
     HMODULE msvcrt = GetModuleHandleA("msvcrt.dll");
     if (!d3dx || !msvcrt) return;
 
@@ -254,6 +254,13 @@ static void ApplyCrashFixes()
 
     // Jump to 'BinkWait' -> to the end, it never asks to wait again once the last frame is late
     MemoryHelper::WriteMemory<uint8_t>(GetAddress(Addr::VideoFinishedJump), 0x2D);
+
+    // A shader that fails to load again would free its old name twice
+    // 'mov [esi+164h], di' -> 'mov [esi+164h], edi', which leaves room for 'mov [esi], edi'
+    DWORD addr_LoadShader = GetAddress(Addr::LoadShader);
+    MemoryHelper::MakeNOP(addr_LoadShader + 0x2E, 1);
+    MemoryHelper::MakeNOP(addr_LoadShader + 0x3B, 7);
+    MemoryHelper::WriteMemory<uint16_t>(addr_LoadShader + 0x3B, 0x3E89);
 
     ApplyLevelMemoryFix();
     ApplyShaderMemoryFix();

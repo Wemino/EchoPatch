@@ -68,12 +68,17 @@ static bool __fastcall RenderTargetFXUpdateRenderTarget_Hook(int thisPtr, int, c
 		}
 	}
 
-	return RenderTargetFXUpdateRenderTarget(thisPtr, camera, fov);
+	bool result = RenderTargetFXUpdateRenderTarget(thisPtr, camera, fov);
+	g_State.mirrorCameraPos = nullptr;
+	return result;
 }
 
-static const float* __stdcall GetMirrorInitialSectorPos(const float* objectPos, const float* mirrorPlane, const float* cameraPos)
+static void __stdcall SetMirrorCameraPos(const float* mirrorPlane, const float* cameraPos)
 {
-	return std::fabs(mirrorPlane[1]) > 0.99f ? cameraPos : objectPos;
+	if (std::fabs(mirrorPlane[1]) > 0.99f)
+	{
+		g_State.mirrorCameraPos = cameraPos;
+	}
 }
 
 // Replaces 'lea ecx, [esp + 3Ch]' and 'push ecx' in UpdateRenderTargetMirror, the mirror plane is pushed before it and the camera transform is in esi
@@ -83,14 +88,12 @@ static __declspec(naked) void UpdateRenderTargetMirrorInitialSectorPos_Hook()
 	{
 		push eax
 		push edx
-		lea ecx, [esp + 0x48]
 		push esi
 		push dword ptr [esp + 0x18]
-		push ecx
-		call GetMirrorInitialSectorPos
-		mov ecx, eax
+		call SetMirrorCameraPos
 		pop edx
 		pop eax
+		lea ecx, [esp + 0x40]
 		xchg ecx, dword ptr [esp]
 		jmp ecx
 	}

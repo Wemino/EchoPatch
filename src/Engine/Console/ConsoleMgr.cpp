@@ -192,7 +192,7 @@ inline bool g_copySelectionRequest = false;
 inline std::vector<PendingCommand> g_pendingCommands;
 
 inline std::deque<std::string> g_commandHistory;
-inline std::string g_historyFilename;
+inline std::filesystem::path g_historyPath;
 
 inline NavState g_navState = NavState::Normal;
 inline std::string g_navCommand;
@@ -1265,7 +1265,7 @@ inline void LoadHistory()
     g_commandHistory.clear();
 
     FILE* file = nullptr;
-    if (fopen_s(&file, g_historyFilename.c_str(), "r") != 0 || !file)
+    if (_wfopen_s(&file, g_historyPath.c_str(), L"r") != 0 || !file)
         return;
 
     char line[512];
@@ -1289,7 +1289,7 @@ inline void LoadHistory()
 inline void SaveHistory()
 {
     FILE* file = nullptr;
-    if (fopen_s(&file, g_historyFilename.c_str(), "w") != 0 || !file)
+    if (_wfopen_s(&file, g_historyPath.c_str(), L"w") != 0 || !file)
         return;
 
     for (const auto& command : g_commandHistory)
@@ -3538,7 +3538,7 @@ namespace Console
         // Windows virtual-key code, Home when invalid
         g_toggleKey = (settings.toggleKey > 0 && settings.toggleKey < 256) ? (UINT)settings.toggleKey : VK_HOME;
 
-        g_historyFilename = GenerateFilename(g_title, "_history.txt");
+        g_historyPath = std::filesystem::absolute(GenerateFilename(g_title, "_history.txt"));
         LoadHistory();
 
         if (g_loggingEnabled)
@@ -3834,6 +3834,7 @@ namespace Console
         HideConsoleCursor();
         ShutdownImGui();
         g_pLastKnownDevice = nullptr;
+        g_engineReady = false;
     }
 
     inline void OnPresent()

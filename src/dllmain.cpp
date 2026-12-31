@@ -49,6 +49,7 @@ bool OnProcessAttach(HMODULE hModule)
             return false;
     }
 
+    g_State.ExecutableGame = g_State.CurrentFEARGame;
     g_State.isUALPresent = IsUALPresent();
 
     // The Steam DRM runs right after this and is removed by the LAA patch, it can't start if Windows relocated the executable

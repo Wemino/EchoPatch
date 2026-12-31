@@ -287,6 +287,15 @@
     <ClInclude Include="..\src\Engine\Extra\EnableCrashHandler.cpp">
       <Filter>Engine\Extra</Filter>
     </ClInclude>
+    <ClInclude Include="..\src\Engine\Extra\ExpansionEngine.cpp">
+      <Filter>Engine\Extra</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Extra\ExpansionInterfaces.cpp">
+      <Filter>Engine\Extra</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Extra\ExpansionsMenu.cpp">
+      <Filter>Engine\Extra</Filter>
+    </ClInclude>
     <ClInclude Include="..\src\Engine\Extra\LoadASIPlugins.cpp">
       <Filter>Engine\Extra</Filter>
     </ClInclude>
@@ -318,6 +327,9 @@
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixTranslucentRendering.cpp">
+      <Filter>Engine\Fixes</Filter>
+    </ClInclude>
+    <ClInclude Include="..\src\Engine\Fixes\FixWaterReflections.cpp">
       <Filter>Engine\Fixes</Filter>
     </ClInclude>
     <ClInclude Include="..\src\Engine\Fixes\FixNvidiaShadowCorruption.cpp">

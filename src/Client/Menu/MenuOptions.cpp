@@ -30,6 +30,7 @@ namespace MenuOptions
         PAGE_DPAD,
         PAGE_STICKS,
         PAGE_EXTRA_BUTTONS,
+        PAGE_EXPANSIONS,
         PAGE_COUNT
     };
 
@@ -290,6 +291,10 @@ namespace MenuOptions
         { PAGE_CONTROLLER, "Controller", "GyroSmoothing", &GyroSmoothing, L"Gyro Smoothing", "IDS_HELP_GYRO_SMOOTHING", { SLIDER, 0, 100, 2, 1000.0f }, false, [] { SetGyroSmoothing(GyroSmoothing); } },
         { PAGE_CONTROLLER, "Controller", "TouchpadEnabled", &TouchpadEnabled, L"Touchpad", "IDS_HELP_TOUCHPAD", SWITCH },
 
+        // Expansions
+        { PAGE_EXPANSIONS, "Extra", "StartupGame", &StartupGame, L"Startup Game", "IDS_HELP_STARTUP_GAME", { CYCLE, 0, 2 }, false, nullptr, nullptr, ALL_GAMES, { L"F.E.A.R.", L"Extraction Point", L"Perseus Mandate" } },
+        { PAGE_EXPANSIONS, "Extra", "SkipIntroOnGameSwitch", &SkipIntroOnGameSwitch, L"Skip Intro Videos", "IDS_HELP_SKIP_INTRO_ON_GAME_SWITCH", SWITCH },
+
         // Without a section, SetAllHoldTimes writes it for every button
         { PAGE_BUTTON_MAPPING, nullptr, "HoldDuration", &s_holdDuration, L"Hold Duration", "IDS_HELP_HOLD_DURATION", { SLIDER, ControllerBindings::MIN_HOLD_TIME, ControllerBindings::MAX_HOLD_TIME, 50, 1.0f, 0.0f, &HoldDurationText, 88 }, false, [] { ControllerBindings::SetAllHoldTimes(s_holdDuration); } },
     };
@@ -389,6 +394,12 @@ namespace MenuOptions
     static void InitOptions()
     {
         s_isSSAAEnabled = SSAAScale != 1.0f;
+
+        static bool isInitialized = false;
+        if (isInitialized)
+            return;
+
+        isInitialized = true;
 
         for (Option& option : s_options)
         {

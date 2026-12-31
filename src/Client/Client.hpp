@@ -29,3 +29,4 @@ extern int(__thiscall* GetCurrentClientWeapon)(int);
 extern void(__thiscall* ClientFXMgrEnumerateObjects)(int, void(__cdecl*)(int, DWORD, void*), void*);
 extern bool(__thiscall* PlayerBodyMgrIsLocked)(int, int, int);
 bool IsWeaponSwitchHidden();
+void ResetClientState();

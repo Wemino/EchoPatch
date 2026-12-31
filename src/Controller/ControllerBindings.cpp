@@ -178,20 +178,17 @@ namespace ControllerBindings
     }
 
     // Commands listed in the action cycle of the menu, index 0 is "None"
-    static const std::vector<int>& GetActionList()
+    static std::vector<int> GetActionList()
     {
-        static std::vector<int> s_actionList;
+        std::vector<int> actionList;
 
-        if (s_actionList.empty())
+        for (const auto& action : s_actions)
         {
-            for (const auto& action : s_actions)
-            {
-                if (IsActionAvailable(action.commandId))
-                    s_actionList.push_back(action.commandId);
-            }
+            if (IsActionAvailable(action.commandId))
+                actionList.push_back(action.commandId);
         }
 
-        return s_actionList;
+        return actionList;
     }
 
     // ==========================================================

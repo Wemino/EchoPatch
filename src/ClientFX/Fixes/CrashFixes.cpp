@@ -57,7 +57,7 @@ static void __fastcall BaseFXSetParent_Hook(int thisPtr, int, int hParent, int h
     ParentObjectRef& ref = parentObjectRefs[thisPtr];
     ref.hObject = hParentObject;
     ref.effect = thisPtr;
-    EngineInterface::Call<int>(*(DWORD*)pLTClientFXAddr, EngineInterface::Slot::LinkObjRef, hParentObject, &ref);
+    EngineInterface::CallGame<int>(*(DWORD*)pLTClientFXAddr, EngineInterface::Slot::LinkObjRef, hParentObject, &ref);
 }
 
 // Called before a new parent is set and by the destructor

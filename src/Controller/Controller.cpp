@@ -1164,9 +1164,13 @@ void GetProcessedGyroDelta(float& outYaw, float& outPitch)
 
 static void NotifyHUDConnectionChange()
 {
-    HUDWeaponListUpdateTriggerNames(g_State.CHUDWeaponList);
-    HUDGrenadeListUpdateTriggerNames(g_State.CHUDGrenadeList);
-    HUDSwapUpdateTriggerName();
+    if (g_State.CHUDWeaponList && g_State.CHUDGrenadeList)
+    {
+        HUDWeaponListUpdateTriggerNames(g_State.CHUDWeaponList);
+        HUDGrenadeListUpdateTriggerNames(g_State.CHUDGrenadeList);
+        HUDSwapUpdateTriggerName();
+    }
+
     RefreshButtonGlyphs();
 }
 

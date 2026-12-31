@@ -178,7 +178,7 @@ static void ApplyHighFPSFixes()
     MemoryHelper::MakeCALL(addr_SoundVelocityFrameTime, reinterpret_cast<uintptr_t>(&SoundVelocityFrameTime_Hook));
     MemoryHelper::MakeNOP(addr_SoundVelocityFrameTime + 0x5, 3);
 
-    if (g_State.CurrentFEARGame == FEARXP || g_State.CurrentFEARGame == FEARXP2)
+    if (g_State.IsExpansionExecutable())
     {
         MemoryHelper::WriteMemory<double*>(GetAddress(Addr::ShadowOutlineStep) + 0x2, &shadowOutlineStep);
     }
